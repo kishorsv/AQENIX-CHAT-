@@ -1,0 +1,146 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary-green: #25D366;
+  --color-dark-green: #128C7E;
+  --color-header-dark: #202C33;
+  --color-background-gray: #111B21;
+  --color-card-bg: #202C33;
+  --color-bubble-user: #005C4B;
+  --color-bubble-other: #202C33;
+  --color-text-primary: #E9EDEF;
+  --color-text-secondary: #8696A0;
+  --color-border-gray: #22303c;
+  --color-error-red: #EF4444;
+  --color-warning-amber: #F59E0B;
+  --color-success-green: #00a884;
+  --color-info-blue: #3B82F6;
+}
+
+/* ==========================================
+   WHATSAPP DARK MODE CORE GLOBAL OVERRIDES
+   ========================================== */
+
+body, html {
+  background-color: #111B21 !important;
+  color: #E9EDEF !important;
+}
+
+/* Layout backgrounds */
+#app-viewport-wrapper,
+#chat-area-empty,
+.bg-slate-50,
+.bg-neutral-100 {
+  background-color: #111B21 !important;
+}
+
+/* Card, Header, & Other Chat Bubble backgrounds */
+#sidebar-container,
+#sidebar-container > div,
+.bg-white,
+.bg-slate-100,
+.bg-neutral-50 {
+  background-color: #202C33 !important;
+}
+
+/* Direct Chat Bubble Mine Overrides */
+.bg-slate-900 {
+  background-color: #005C4B !important;
+}
+.hover\:bg-slate-800:hover {
+  background-color: #017560 !important;
+}
+
+/* Text primary definitions */
+.text-slate-900,
+.text-slate-800,
+.text-slate-750,
+.text-neutral-900,
+.text-slate-950 {
+  color: #E9EDEF !important;
+}
+
+/* Text secondary definitions */
+.text-slate-500,
+.text-slate-400,
+.text-neutral-500,
+.text-slate-600 {
+  color: #8696A0 !important;
+}
+
+/* Text white remains legible */
+.text-white {
+  color: #FFFFFF !important;
+}
+
+/* Border line definitions */
+.border-slate-200,
+.border-neutral-200,
+.border-slate-100,
+.border-slate-200\/80,
+.border-r {
+  border-color: #22303c !important;
+}
+
+/* Form Input & Selector Override */
+input, select, textarea {
+  background-color: #111B21 !important;
+  color: #E9EDEF !important;
+  border-color: #22303c !important;
+}
+input::placeholder, textarea::placeholder {
+  color: #8696A0 !important;
+}
+
+/* List Hover styling overrides */
+.hover\:bg-white\/55:hover,
+.hover\:bg-slate-100:hover,
+.hover\:bg-slate-200:hover,
+.hover\:bg-neutral-100:hover,
+.hover\:bg-slate-50\/50:hover {
+  background-color: #2a3942 !important;
+}
+
+/* Accent element overrides (WhatsApp green highlights) */
+.border-slate-900 {
+  border-color: #00a884 !important;
+}
+
+.text-emerald-500,
+.text-emerald-600 {
+  color: #00a884 !important;
+}
+
+.bg-emerald-50,
+.bg-emerald-100 {
+  background-color: #005C4B !important;
+  color: #E9EDEF !important;
+}
+
+.bg-emerald-600 {
+  background-color: #00a884 !important;
+}
+.hover\:bg-emerald-700:hover {
+  background-color: #008f72 !important;
+}
+
+/* Custom Scrollbar Styles for premium desktop experience */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #111B21;
+}
+::-webkit-scrollbar-thumb {
+  background: #374248;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #4f5d64;
+}
+
+/* SVG charts/lines in Admin telemetry */
+svg line {
+  stroke: #22303c !important;
+}

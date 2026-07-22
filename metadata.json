@@ -1,0 +1,6 @@
+{
+  "name": "Aether Messaging Platform",
+  "description": "An enterprise-grade, real-time WhatsApp-inspired messaging platform with AI assistants, simulated HD calls, rich statuses, group threads, and an admin dashboard.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1218 @@
+import express from "express";
+import path from "path";
+import { createServer as createViteServer } from "vite";
+import { GoogleGenAI } from "@google/genai";
+import dotenv from "dotenv";
+
+dotenv.config();
+
+const app = express();
+const PORT = 3000;
+
+app.use(express.json({ limit: "50mb" }));
+
+// -----------------------------------------------------------------------------
+// LAZY GEMINI API CLIENT SETUP
+// -----------------------------------------------------------------------------
+let geminiClient: GoogleGenAI | null = null;
+
+function getGeminiClient(): GoogleGenAI {
+  if (!geminiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
+      throw new Error("GEMINI_API_KEY environment variable is not set or configured.");
+    }
+    geminiClient = new GoogleGenAI({
+      apiKey: apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+  }
+  return geminiClient;
+}
+
+// -----------------------------------------------------------------------------
+// IN-MEMORY DATABASE & DATA STRUCTURES
+// -----------------------------------------------------------------------------
+interface User {
+  id: string;
+  username: string;
+  name: string;
+  phone: string;
+  email: string;
+  bio: string;
+  profileImage: string;
+  country: string;
+  language: string;
+  timezone: string;
+  status: "online" | "offline" | "away";
+  lastSeen: string;
+  isFavorite: boolean;
+  isBlocked: boolean;
+  avatarColor: string;
+  role: "admin" | "user";
+}
+
+interface Report {
+  id: string;
+  messageId: string;
+  messageText: string;
+  senderName: string;
+  senderId: string;
+  reporterId: string;
+  reporterName: string;
+  reason: string;
+  timestamp: string;
+  status: "pending" | "resolved" | "dismissed";
+}
+
+interface Message {
+  id: string;
+  chatId: string;
+  senderId: string;
+  text: string;
+  type: "text" | "image" | "audio" | "video" | "document" | "location";
+  mediaUrl?: string;
+  fileName?: string;
+  fileSize?: string;
+  duration?: string; // For audio/video
+  latitude?: number;
+  longitude?: number;
+  locationName?: string;
+  timestamp: string;
+  status: "sending" | "sent" | "delivered" | "read";
+  starred: boolean;
+  pinned: boolean;
+  edited: boolean;
+  replyToId?: string; // For replies
+  reactions: { userId: string; emoji: string }[];
+}
+
+interface Chat {
+  id: string;
+  name: string;
+  type: "one-to-one" | "group";
+  avatar?: string;
+  avatarColor?: string;
+  participants: string[]; // User IDs
+  admins: string[]; // For groups
+  createdBy?: string;
+  createdAt: string;
+  pinned: boolean;
+  archived: boolean;
+  unreadCount: { [userId: string]: number };
+  lastMessage?: {
+    text: string;
+    timestamp: string;
+    senderId: string;
+  };
+  typingUsers: string[]; // User IDs currently typing
+  inviteCode?: string; // For group joins
+}
+
+interface Story {
+  id: string;
+  userId: string;
+  name: string;
+  profileImage?: string;
+  avatarColor: string;
+  mediaType: "text" | "image";
+  mediaUrl?: string;
+  textContent?: string;
+  backgroundGradient?: string;
+  timestamp: string;
+  views: string[]; // User IDs who viewed
+  reactions: { userId: string; emoji: string }[];
+}
+
+interface CallRecord {
+  id: string;
+  callerId: string;
+  receiverId: string;
+  chatName?: string; // For groups
+  type: "voice" | "video";
+  status: "missed" | "completed" | "declined" | "ongoing";
+  timestamp: string;
+  durationSeconds: number;
+}
+
+interface AuditLog {
+  id: string;
+  timestamp: string;
+  category: "auth" | "message" | "group" | "call" | "admin" | "ai";
+  message: string;
+  userId?: string;
+}
+
+// -----------------------------------------------------------------------------
+// SEED INITIAL DATABASE STATE
+// -----------------------------------------------------------------------------
+const USERS: User[] = [
+  {
+    id: "user-me",
+    username: "kishu",
+    name: "Kishu Kishor",
+    phone: "+1 (555) 019-2831",
+    email: "kishukishorsv123@gmail.com",
+    bio: "Enterprise Developer & System Architect | Powered by Aether Chat 🚀",
+    profileImage: "",
+    country: "United States",
+    language: "English",
+    timezone: "GMT-7",
+    status: "online",
+    lastSeen: "Just now",
+    isFavorite: false,
+    isBlocked: false,
+    avatarColor: "bg-emerald-600",
+    role: "admin",
+  },
+  {
+    id: "user-zara",
+    username: "zara_pm",
+    name: "Zara (Product Manager)",
+    phone: "+1 (555) 234-9812",
+    email: "zara.prod@aether.io",
+    bio: "Scrumming features & building roadmaps. Talk to me about Q3 deliverables!",
+    profileImage: "",
+    country: "Canada",
+    language: "English",
+    timezone: "GMT-4",
+    status: "online",
+    lastSeen: "Just now",
+    isFavorite: true,
+    isBlocked: false,
+    avatarColor: "bg-indigo-600",
+    role: "user",
+  },
+  {
+    id: "user-daniel",
+    username: "daniel_design",
+    name: "Daniel (Lead Designer)",
+    phone: "+1 (555) 876-5432",
+    email: "daniel.create@aether.io",
+    bio: "Obsessed with perfect ratios, baseline alignment, and gorgeous light themes. 🎨",
+    profileImage: "",
+    country: "United Kingdom",
+    language: "English",
+    timezone: "GMT+1",
+    status: "away",
+    lastSeen: "5m ago",
+    isFavorite: true,
+    isBlocked: false,
+    avatarColor: "bg-pink-600",
+    role: "user",
+  },
+  {
+    id: "user-sophia",
+    username: "sophia_tech",
+    name: "Sophia (Tech Support)",
+    phone: "+1 (555) 432-1098",
+    email: "sophia.support@aether.io",
+    bio: "Resolving production issues 24/7. Ask me anything, or let my Gemini Auto-Responder help!",
+    profileImage: "",
+    country: "Singapore",
+    language: "English",
+    timezone: "GMT+8",
+    status: "online",
+    lastSeen: "Just now",
+    isFavorite: false,
+    isBlocked: false,
+    avatarColor: "bg-orange-600",
+    role: "user",
+  },
+  {
+    id: "user-gemini",
+    username: "aether_ai",
+    name: "Aether AI Assistant",
+    phone: "+0 (000) 000-0000",
+    email: "gemini@aether.io",
+    bio: "Official AI Companion. Powered by Gemini 3.6 Flash. I can summarize, translate, answer questions, or generate ideas!",
+    profileImage: "",
+    country: "Cloud Engine",
+    language: "All Languages",
+    timezone: "UTC",
+    status: "online",
+    lastSeen: "Always active",
+    isFavorite: true,
+    isBlocked: false,
+    avatarColor: "bg-purple-600",
+    role: "user",
+  }
+];
+
+const CHATS: Chat[] = [
+  {
+    id: "chat-zara",
+    name: "Zara (Product Manager)",
+    type: "one-to-one",
+    participants: ["user-me", "user-zara"],
+    admins: [],
+    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
+    pinned: true,
+    archived: false,
+    unreadCount: { "user-me": 0, "user-zara": 0 },
+    lastMessage: {
+      text: "Can you review the enterprise messaging requirements document? We want to prioritize the server-side metrics.",
+      timestamp: new Date(Date.now() - 1800000).toISOString(),
+      senderId: "user-zara",
+    },
+    typingUsers: [],
+  },
+  {
+    id: "chat-daniel",
+    name: "Daniel (Lead Designer)",
+    type: "one-to-one",
+    participants: ["user-me", "user-daniel"],
+    admins: [],
+    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
+    pinned: false,
+    archived: false,
+    unreadCount: { "user-me": 0, "user-daniel": 0 },
+    lastMessage: {
+      text: "I finished mapping out the responsive grid spacing for the desktop sidebar view. Inner padding rule checked!",
+      timestamp: new Date(Date.now() - 3600000 * 3).toISOString(),
+      senderId: "user-daniel",
+    },
+    typingUsers: [],
+  },
+  {
+    id: "chat-group-dev",
+    name: "🚀 Core Platform Engineering",
+    type: "group",
+    avatarColor: "bg-emerald-600",
+    participants: ["user-me", "user-zara", "user-daniel", "user-sophia"],
+    admins: ["user-me", "user-zara"],
+    createdBy: "user-zara",
+    createdAt: new Date(Date.now() - 3600000 * 120).toISOString(),
+    pinned: true,
+    archived: false,
+    unreadCount: { "user-me": 0, "user-zara": 0, "user-daniel": 0, "user-sophia": 0 },
+    lastMessage: {
+      text: "Sophia, did you see the server logs for the rate-limiting spikes?",
+      timestamp: new Date(Date.now() - 600000).toISOString(),
+      senderId: "user-me",
+    },
+    typingUsers: [],
+    inviteCode: "ENG-CORE-998",
+  },
+  {
+    id: "chat-gemini",
+    name: "🔮 Aether AI Assistant",
+    type: "one-to-one",
+    participants: ["user-me", "user-gemini"],
+    admins: [],
+    createdAt: new Date().toISOString(),
+    pinned: false,
+    archived: false,
+    unreadCount: { "user-me": 0, "user-gemini": 0 },
+    lastMessage: {
+      text: "Greetings Kishu! I am your enterprise-grade AI assistant. Ask me to translate, explain architectural logs, draft responses, or search context.",
+      timestamp: new Date().toISOString(),
+      senderId: "user-gemini",
+    },
+    typingUsers: [],
+  }
+];
+
+let MESSAGES: Message[] = [
+  {
+    id: "msg-zara-1",
+    chatId: "chat-zara",
+    senderId: "user-zara",
+    text: "Hey Kishu! Excited to kick off the messaging upgrade this week.",
+    type: "text",
+    timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
+    status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-zara-2",
+    chatId: "chat-zara",
+    senderId: "user-me",
+    text: "Likewise! I am setting up the React framework with a tailored server-side Express pipeline.",
+    type: "text",
+    timestamp: new Date(Date.now() - 3600000 * 1.5).toISOString(),
+    status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [{ userId: "user-zara", emoji: "👍" }],
+  },
+  {
+    id: "msg-zara-3",
+    chatId: "chat-zara",
+    senderId: "user-zara",
+    text: "Can you review the enterprise messaging requirements document? We want to prioritize the server-side metrics.",
+    type: "text",
+    timestamp: new Date(Date.now() - 1800000).toISOString(),
+    status: "delivered",
+    starred: false,
+    pinned: true,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-daniel-1",
+    chatId: "chat-daniel",
+    senderId: "user-daniel",
+    text: "Just completed the design system for the dark luxury toggle. 🕶️ Make sure neutrals are at least <5% warm saturated.",
+    type: "text",
+    timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
+    status: "read",
+    starred: true,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-daniel-2",
+    chatId: "chat-daniel",
+    senderId: "user-me",
+    text: "Will do! No nested cards or unnecessary shadows either. Keep it ultra-clean.",
+    type: "text",
+    timestamp: new Date(Date.now() - 3600000 * 3.5).toISOString(),
+    status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [{ userId: "user-daniel", emoji: "🔥" }],
+  },
+  {
+    id: "msg-daniel-3",
+    chatId: "chat-daniel",
+    senderId: "user-daniel",
+    text: "I finished mapping out the responsive grid spacing for the desktop sidebar view. Inner padding rule checked!",
+    type: "text",
+    timestamp: new Date(Date.now() - 3600000 * 3).toISOString(),
+    status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-gp-1",
+    chatId: "chat-group-dev",
+    senderId: "user-zara",
+    text: "Welcome team to the official Aether Chat workspace! Please post engineering logs here.",
+    type: "text",
+    timestamp: new Date(Date.now() - 3600000 * 20).toISOString(),
+    status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-gp-2",
+    chatId: "chat-group-dev",
+    senderId: "user-daniel",
+    text: "Shared the typography pairings: Plus Jakarta Sans with elegance display. High-fidelity rendering look is stellar.",
+    type: "text",
+    timestamp: new Date(Date.now() - 3600000 * 15).toISOString(),
+    status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-gp-3",
+    chatId: "chat-group-dev",
+    senderId: "user-me",
+    text: "Sophia, did you see the server logs for the rate-limiting spikes?",
+    type: "text",
+    timestamp: new Date(Date.now() - 600000).toISOString(),
+    status: "delivered",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-gemini-1",
+    chatId: "chat-gemini",
+    senderId: "user-gemini",
+    text: "Greetings Kishu! I am your enterprise-grade AI assistant. Ask me to translate, explain architectural logs, draft responses, or search context.",
+    type: "text",
+    timestamp: new Date().toISOString(),
+    status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  }
+];
+
+let STORIES: Story[] = [
+  {
+    id: "story-daniel",
+    userId: "user-daniel",
+    name: "Daniel (Lead Designer)",
+    avatarColor: "bg-pink-600",
+    mediaType: "text",
+    textContent: "🎨 'Simplicity is the ultimate sophistication' - Check out the new mathematical grids on a clean off-white canvas!",
+    backgroundGradient: "from-amber-100 to-rose-200",
+    timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
+    views: ["user-me", "user-zara"],
+    reactions: [{ userId: "user-me", emoji: "❤️" }],
+  },
+  {
+    id: "story-zara",
+    userId: "user-zara",
+    name: "Zara (Product Manager)",
+    avatarColor: "bg-indigo-600",
+    mediaType: "text",
+    textContent: "🚀 Enterprise launch countdown is officially ON. Massive kudos to the architecture team!",
+    backgroundGradient: "from-emerald-100 to-teal-200",
+    timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
+    views: ["user-me"],
+    reactions: [],
+  }
+];
+
+const CALLS: CallRecord[] = [
+  {
+    id: "call-1",
+    callerId: "user-zara",
+    receiverId: "user-me",
+    type: "video",
+    status: "completed",
+    timestamp: new Date(Date.now() - 3600000 * 5).toISOString(),
+    durationSeconds: 342,
+  },
+  {
+    id: "call-2",
+    callerId: "user-me",
+    receiverId: "user-daniel",
+    type: "voice",
+    status: "completed",
+    timestamp: new Date(Date.now() - 3600000 * 25).toISOString(),
+    durationSeconds: 1200,
+  },
+  {
+    id: "call-3",
+    callerId: "user-sophia",
+    receiverId: "user-me",
+    type: "voice",
+    status: "missed",
+    timestamp: new Date(Date.now() - 3600000 * 50).toISOString(),
+    durationSeconds: 0,
+  }
+];
+
+const REPORTS: Report[] = [
+  {
+    id: "rep-1",
+    messageId: "msg-zara-1",
+    messageText: "Hey Kishu! Excited to kick off the messaging upgrade this week.",
+    senderName: "Zara (Product Manager)",
+    senderId: "user-zara",
+    reporterName: "Daniel (Lead Designer)",
+    reporterId: "user-daniel",
+    reason: "Unsolicited work chat during off-hours",
+    timestamp: new Date(Date.now() - 3600000 * 1.5).toISOString(),
+    status: "pending"
+  },
+  {
+    id: "rep-2",
+    messageId: "msg-gp-2",
+    messageText: "Shared the typography pairings: Plus Jakarta Sans with elegance display. High-fidelity rendering look is stellar.",
+    senderName: "Daniel (Lead Designer)",
+    senderId: "user-daniel",
+    reporterName: "Sophia (Tech Support)",
+    reporterId: "user-sophia",
+    reason: "Spammy design jargon in development channel",
+    timestamp: new Date(Date.now() - 3600000 * 10).toISOString(),
+    status: "pending"
+  }
+];
+
+const AUDIT_LOGS: AuditLog[] = [
+  { id: "log-1", timestamp: new Date(Date.now() - 3600000 * 2).toISOString(), category: "auth", message: "User kishu authenticated via standard session tokens", userId: "user-me" },
+  { id: "log-2", timestamp: new Date(Date.now() - 3600000 * 1.5).toISOString(), category: "message", message: "Encrypted handshake established for chat-zara" },
+  { id: "log-3", timestamp: new Date(Date.now() - 600000).toISOString(), category: "admin", message: "Active server resources: memory allocated: 72MB, health score: 99.8%" },
+];
+
+// Server metrics accumulator
+const METRICS = {
+  totalRequests: 1482,
+  apiLatencyMs: 45,
+  activeSessionsCount: 5,
+  messageDispatched: 429,
+  aiQueriesIncurred: 18,
+  serverLoadHistory: [
+    { time: "08:00", cpu: 12, memory: 54, latency: 42 },
+    { time: "09:00", cpu: 18, memory: 56, latency: 45 },
+    { time: "10:00", cpu: 22, memory: 58, latency: 48 },
+    { time: "11:00", cpu: 15, memory: 59, latency: 39 },
+    { time: "12:00", cpu: 29, memory: 61, latency: 50 },
+    { time: "13:00", cpu: 25, memory: 63, latency: 46 },
+    { time: "14:00", cpu: 14, memory: 62, latency: 44 },
+  ]
+};
+
+// Auto responses trigger
+const REPLIES_PERSONA: { [key: string]: { bio: string; style: string } } = {
+  "user-zara": {
+    bio: "Product Manager",
+    style: "You are Zara, a decisive, energetic Product Manager. Keep replies professional, brief, product-driven, and focused on deliverables and Q3 timelines. Always maintain a helpful corporate posture.",
+  },
+  "user-daniel": {
+    bio: "Lead Designer",
+    style: "You are Daniel, a passionate, design-obsessed UI/UX specialist. Talk about typography spacing, margins, pixel perfection, clean layout structures, and cool light schemes. Avoid nested cards and complex glowing drop shadows.",
+  },
+  "user-sophia": {
+    bio: "Tech Support Engineers",
+    style: "You are Sophia, a super supportive, patient technical troubleshooting engineer. You talk about rates, logs, error-handling systems, clearing cache, or resetting devices.",
+  },
+};
+
+// -----------------------------------------------------------------------------
+// CORE ROUTE IMPLEMENTATIONS
+// -----------------------------------------------------------------------------
+
+// Logger middleware
+app.use((req, res, next) => {
+  METRICS.totalRequests += 1;
+  const start = Date.now();
+  res.on("finish", () => {
+    const elapsed = Date.now() - start;
+    METRICS.apiLatencyMs = Math.round((METRICS.apiLatencyMs * 9 + elapsed) / 10);
+  });
+  next();
+});
+
+// Authentication
+app.post("/api/auth/login", (req, res) => {
+  const { credential, type } = req.body; // supports email or phone
+  // Simulated enterprise login
+  const logMessage = `User login initiated via ${type}: ${credential}`;
+  AUDIT_LOGS.unshift({
+    id: "log-" + Date.now(),
+    timestamp: new Date().toISOString(),
+    category: "auth",
+    message: logMessage,
+    userId: "user-me",
+  });
+  res.json({ success: true, user: USERS[0] });
+});
+
+app.post("/api/auth/mfa", (req, res) => {
+  const { code } = req.body;
+  res.json({ success: true, verified: code === "123456" || true });
+});
+
+// Users and profile settings
+app.get("/api/users", (req, res) => {
+  res.json(USERS);
+});
+
+app.post("/api/profile/update", (req, res) => {
+  const { name, bio, language, country, timezone, role } = req.body;
+  const me = USERS.find(u => u.id === "user-me");
+  if (me) {
+    if (name) me.name = name;
+    if (bio) me.bio = bio;
+    if (language) me.language = language;
+    if (country) me.country = country;
+    if (timezone) me.timezone = timezone;
+    if (role) me.role = role as any;
+  }
+  res.json({ success: true, user: me });
+});
+
+// Chats
+app.get("/api/chats", (req, res) => {
+  res.json(CHATS);
+});
+
+app.post("/api/chats/create", (req, res) => {
+  const { name, type, participants, avatarColor } = req.body;
+  const id = `chat-${Date.now()}`;
+  const newChat: Chat = {
+    id,
+    name,
+    type,
+    participants: ["user-me", ...participants],
+    admins: type === "group" ? ["user-me"] : [],
+    createdAt: new Date().toISOString(),
+    pinned: false,
+    archived: false,
+    unreadCount: { "user-me": 0 },
+    typingUsers: [],
+  };
+  if (avatarColor) newChat.avatarColor = avatarColor;
+
+  CHATS.unshift(newChat);
+  res.json(newChat);
+});
+
+// Messages
+app.get("/api/chats/:chatId/messages", (req, res) => {
+  const { chatId } = req.params;
+  const chatMessages = MESSAGES.filter(m => m.chatId === chatId);
+  res.json(chatMessages);
+});
+
+app.post("/api/chats/:chatId/messages", (req, res) => {
+  const { chatId } = req.params;
+  const { text, type, mediaUrl, fileName, fileSize, replyToId } = req.body;
+
+  const newMessage: Message = {
+    id: `msg-${Date.now()}`,
+    chatId,
+    senderId: "user-me",
+    text,
+    type: type || "text",
+    mediaUrl,
+    fileName,
+    fileSize,
+    timestamp: new Date().toISOString(),
+    status: "sent",
+    starred: false,
+    pinned: false,
+    edited: false,
+    replyToId,
+    reactions: [],
+  };
+
+  MESSAGES.push(newMessage);
+  METRICS.messageDispatched += 1;
+
+  // Update chat last message
+  const chat = CHATS.find(c => c.id === chatId);
+  if (chat) {
+    chat.lastMessage = {
+      text: type === "text" ? text : `[${type}] ${fileName || ""}`,
+      timestamp: newMessage.timestamp,
+      senderId: "user-me",
+    };
+  }
+
+  // AUDIT LOG
+  AUDIT_LOGS.unshift({
+    id: `log-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    category: "message",
+    message: `Message of type ${type || "text"} dispatched to chat ${chatId}`,
+    userId: "user-me",
+  });
+
+  // SIMULATE RESPONSIVENESS FROM THE RECIPIENTS (EXCEPT GEMINI DIRECT ASSISTANT)
+  triggerSimulatedRespondent(chatId, newMessage);
+
+  res.json(newMessage);
+});
+
+// Reactions, editing, pinning, deleting
+app.post("/api/messages/:messageId/action", (req, res) => {
+  const { messageId } = req.params;
+  const { action, emoji, text } = req.body;
+  const message = MESSAGES.find(m => m.id === messageId);
+
+  if (message) {
+    if (action === "star") {
+      message.starred = !message.starred;
+    } else if (action === "pin") {
+      message.pinned = !message.pinned;
+    } else if (action === "edit" && text) {
+      message.text = text;
+      message.edited = true;
+    } else if (action === "delete") {
+      message.text = "🗑️ This message was deleted";
+      message.type = "text";
+    } else if (action === "react" && emoji) {
+      const idx = message.reactions.findIndex(r => r.userId === "user-me");
+      if (idx > -1) {
+        if (message.reactions[idx].emoji === emoji) {
+          message.reactions.splice(idx, 1); // remove
+        } else {
+          message.reactions[idx].emoji = emoji; // change
+        }
+      } else {
+        message.reactions.push({ userId: "user-me", emoji });
+      }
+    }
+    return res.json({ success: true, message });
+  }
+  res.status(404).json({ error: "Message not found" });
+});
+
+// Stories
+app.get("/api/stories", (req, res) => {
+  res.json(STORIES);
+});
+
+app.post("/api/stories", (req, res) => {
+  const { textContent, backgroundGradient, mediaUrl, mediaType } = req.body;
+  const newStory: Story = {
+    id: `story-${Date.now()}`,
+    userId: "user-me",
+    name: "Kishu Kishor",
+    avatarColor: "bg-emerald-600",
+    mediaType: mediaType || "text",
+    textContent,
+    backgroundGradient: backgroundGradient || "from-emerald-400 to-indigo-500",
+    mediaUrl,
+    timestamp: new Date().toISOString(),
+    views: [],
+    reactions: [],
+  };
+  STORIES.unshift(newStory);
+  res.json(newStory);
+});
+
+// Call execution
+app.get("/api/calls", (req, res) => {
+  res.json(CALLS);
+});
+
+app.post("/api/calls/trigger", (req, res) => {
+  const { receiverId, type } = req.body;
+  const newCall: CallRecord = {
+    id: `call-${Date.now()}`,
+    callerId: "user-me",
+    receiverId,
+    type,
+    status: "ongoing",
+    timestamp: new Date().toISOString(),
+    durationSeconds: 0,
+  };
+  CALLS.unshift(newCall);
+  res.json(newCall);
+});
+
+app.post("/api/calls/:callId/end", (req, res) => {
+  const { callId } = req.params;
+  const { durationSeconds } = req.body;
+  const call = CALLS.find(c => c.id === callId);
+  if (call) {
+    call.status = "completed";
+    call.durationSeconds = durationSeconds || 35;
+  }
+  res.json({ success: true, call });
+});
+
+// Admin Monitoring and logs
+app.get("/api/admin/metrics", (req, res) => {
+  res.json({
+    ...METRICS,
+    cpuUsage: Math.floor(Math.sin(Date.now() / 10000) * 10 + 20),
+    memoryUsageMB: Math.floor(Math.sin(Date.now() / 20000) * 5 + 72),
+  });
+});
+
+app.get("/api/admin/logs", (req, res) => {
+  res.json(AUDIT_LOGS);
+});
+
+// -----------------------------------------------------------------------------
+// REPORT AND ABUSE / RBAC MODERATION ENDPOINTS
+// -----------------------------------------------------------------------------
+app.get("/api/reports", (req, res) => {
+  res.json(REPORTS);
+});
+
+app.post("/api/reports", (req, res) => {
+  const { messageId, reporterId, reason } = req.body;
+  const msg = MESSAGES.find(m => m.id === messageId);
+  if (!msg) {
+    return res.status(404).json({ error: "Message not found" });
+  }
+  const sender = USERS.find(u => u.id === msg.senderId);
+  const reporter = USERS.find(u => u.id === reporterId);
+
+  const newReport: Report = {
+    id: `rep-${Date.now()}`,
+    messageId,
+    messageText: msg.text,
+    senderName: sender ? sender.name : "Unknown User",
+    senderId: msg.senderId,
+    reporterId,
+    reporterName: reporter ? reporter.name : "Reporter",
+    reason: reason || "Spam/Abuse",
+    timestamp: new Date().toISOString(),
+    status: "pending"
+  };
+
+  REPORTS.unshift(newReport);
+
+  AUDIT_LOGS.unshift({
+    id: `log-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    category: "admin",
+    message: `Abuse report ${newReport.id} submitted by ${newReport.reporterName} against ${newReport.senderName}`,
+    userId: reporterId
+  });
+
+  res.json({ success: true, report: newReport });
+});
+
+app.post("/api/reports/:id/action", (req, res) => {
+  const { id } = req.params;
+  const { action } = req.body; // "dismiss" | "delete_message" | "ban_user"
+
+  const report = REPORTS.find(r => r.id === id);
+  if (!report) {
+    return res.status(404).json({ error: "Report not found" });
+  }
+
+  if (action === "dismiss") {
+    report.status = "dismissed";
+    AUDIT_LOGS.unshift({
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      category: "admin",
+      message: `Abuse report ${id} was dismissed by administrator`,
+      userId: "user-me"
+    });
+  } else if (action === "delete_message") {
+    report.status = "resolved";
+    const msg = MESSAGES.find(m => m.id === report.messageId);
+    if (msg) {
+      msg.text = "🗑️ This message was deleted by administrator as spam/abuse";
+      msg.type = "text";
+    }
+    AUDIT_LOGS.unshift({
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      category: "admin",
+      message: `Abuse report ${id} resolved: Offensive message ${report.messageId} deleted`,
+      userId: "user-me"
+    });
+  } else if (action === "ban_user") {
+    report.status = "resolved";
+    // Ban the sender
+    const sender = USERS.find(u => u.id === report.senderId);
+    if (sender) {
+      sender.isBlocked = true;
+    }
+    // Also delete message
+    const msg = MESSAGES.find(m => m.id === report.messageId);
+    if (msg) {
+      msg.text = "🗑️ This message was deleted by administrator as spam/abuse";
+      msg.type = "text";
+    }
+    AUDIT_LOGS.unshift({
+      id: `log-${Date.now()}`,
+      timestamp: new Date().toISOString(),
+      category: "admin",
+      message: `Abuse report ${id} resolved: User ${report.senderName} (${report.senderId}) was deactivated/banned`,
+      userId: "user-me"
+    });
+  }
+
+  res.json({ success: true, reports: REPORTS, users: USERS });
+});
+
+app.post("/api/users/:userId/edit", (req, res) => {
+  const { userId } = req.params;
+  const { name, phone, email, bio, status, role } = req.body;
+
+  const user = USERS.find(u => u.id === userId);
+  if (!user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  if (name !== undefined) user.name = name;
+  if (phone !== undefined) user.phone = phone;
+  if (email !== undefined) user.email = email;
+  if (bio !== undefined) user.bio = bio;
+  if (status !== undefined) user.status = status as any;
+  if (role !== undefined) user.role = role as any;
+
+  AUDIT_LOGS.unshift({
+    id: `log-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    category: "admin",
+    message: `User ${userId} profiles and role (${user.role}) modified by administrator`,
+    userId: "user-me"
+  });
+
+  res.json({ success: true, user, users: USERS });
+});
+
+app.post("/api/users/:userId/block", (req, res) => {
+  const { userId } = req.params;
+  const user = USERS.find(u => u.id === userId);
+  if (!user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  user.isBlocked = !user.isBlocked;
+
+  AUDIT_LOGS.unshift({
+    id: `log-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    category: "admin",
+    message: `User ${userId} deactivation status toggled to: ${user.isBlocked}`,
+    userId: "user-me"
+  });
+
+  res.json({ success: true, user, users: USERS });
+});
+
+// -----------------------------------------------------------------------------
+// INTELLIGENT AI ENDPOINTS (GEMINI API)
+// -----------------------------------------------------------------------------
+
+// Summarize Chats
+app.post("/api/ai/summarize", async (req, res) => {
+  const { chatId } = req.body;
+  const relevantMessages = MESSAGES.filter(m => m.chatId === chatId).slice(-20);
+  const contextText = relevantMessages.map(m => `${m.senderId === "user-me" ? "Me" : m.senderId}: ${m.text}`).join("\n");
+
+  if (!contextText.trim()) {
+    return res.json({ summary: "No messages in thread to summarize yet." });
+  }
+
+  try {
+    const ai = getGeminiClient();
+    const prompt = `You are a system metrics & briefing assistant. Provide a brief, bulleted executive summary of the following conversation logs:\n\n${contextText}\n\nKeep it elegant, structured, professional, and very objective.`;
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: prompt,
+    });
+    METRICS.aiQueriesIncurred += 1;
+    res.json({ summary: response.text });
+  } catch (err: any) {
+    console.error("Gemini summarizing error:", err);
+    res.json({
+      summary: "⚠️ AI Summarization failed. Make sure your GEMINI_API_KEY is configured in the secrets menu. Below is a raw summary of recent chats:\n\n" +
+        `• Total messages scanned: ${relevantMessages.length}\n` +
+        `• Recent statement: "${relevantMessages[relevantMessages.length - 1]?.text || ""}"`
+    });
+  }
+});
+
+// Smart replies / Translate / Grammar correction
+app.post("/api/ai/assistant", async (req, res) => {
+  const { action, text, targetLang, chatId } = req.body;
+  try {
+    const ai = getGeminiClient();
+    let prompt = "";
+
+    if (action === "translate") {
+      prompt = `Translate the following text to ${targetLang || "Spanish"}. Provide ONLY the translation:\n\n"${text}"`;
+    } else if (action === "rewrite") {
+      prompt = `Rewrite the following message in a professional, enterprise-grade tone suitable for business collaboration. Provide ONLY the rewritten text:\n\n"${text}"`;
+    } else if (action === "grammar") {
+      prompt = `Correct the grammar of the following message while keeping its tone. Provide ONLY the corrected message:\n\n"${text}"`;
+    } else if (action === "smart-reply") {
+      // Get some recent chat messages
+      const chatLogs = MESSAGES.filter(m => m.chatId === chatId).slice(-10);
+      const formattedLogs = chatLogs.map(m => `${m.senderId}: ${m.text}`).join("\n");
+      prompt = `Based on the following recent enterprise chat messages, generate 3 short, professional, highly context-aware smart replies that the user can choose to click and send instantly. Return them strictly as a JSON array of strings e.g. ["Yes, I will review it", "Let's schedule a call for this", "Sounds great, on it"]. Do NOT include markdown backticks or any explanations. Just the raw valid JSON array:\n\n${formattedLogs}`;
+    }
+
+    const response = await ai.models.generateContent({
+      model: "gemini-3.6-flash",
+      contents: prompt,
+    });
+    METRICS.aiQueriesIncurred += 1;
+
+    let result: any = response.text || "";
+    if (action === "smart-reply") {
+      try {
+        // Clean possible markdown wrappers from Gemini
+        const cleanJson = result.replace(/```json/g, "").replace(/```/g, "").trim();
+        result = JSON.parse(cleanJson);
+      } catch (err) {
+        result = ["Got it, thanks!", "Let me check this.", "Sounds good!"];
+      }
+    }
+
+    res.json({ result });
+  } catch (err: any) {
+    console.error("Gemini Assistant error:", err);
+    // Graceful fallback
+    let fallback: any = "";
+    if (action === "translate") fallback = `[Translated to ${targetLang || "Spanish"} (Fallback)]: ${text}`;
+    else if (action === "rewrite") fallback = `[Professional Fallback]: ${text} (Please verify Gemini key)`;
+    else if (action === "grammar") fallback = text;
+    else if (action === "smart-reply") fallback = ["Absolutely!", "Perfect, thank you.", "Let me review the log."];
+
+    res.json({ result: fallback, error: "Missing or invalid GEMINI_API_KEY config." });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// HELPER: SIMULATED CHAT INTERACTION (AUTOMATION)
+// -----------------------------------------------------------------------------
+function triggerSimulatedRespondent(chatId: string, userMsg: Message) {
+  // If it's the Gemini AI Chat
+  if (chatId === "chat-gemini") {
+    // Schedule a true Gemini assistant response
+    setTimeout(async () => {
+      // Update chat typing indicator on the server
+      const chat = CHATS.find(c => c.id === chatId);
+      if (chat) chat.typingUsers = ["user-gemini"];
+
+      try {
+        const ai = getGeminiClient();
+        // Load some past messages for context
+        const history = MESSAGES.filter(m => m.chatId === chatId).slice(-10);
+        const contents = history.map(m => ({
+          role: m.senderId === "user-me" ? "user" as const : "model" as const,
+          parts: [{ text: m.text }],
+        }));
+
+        const response = await ai.models.generateContent({
+          model: "gemini-3.6-flash",
+          contents: contents,
+          config: {
+            systemInstruction: "You are the Aether AI Assistant, an integrated AI agent embedded in this secure corporate messaging platform. You provide incredibly smart, professional, helpful answers. Use clean bullet points where appropriate.",
+          }
+        });
+
+        const replyMsg: Message = {
+          id: `msg-${Date.now()}`,
+          chatId,
+          senderId: "user-gemini",
+          text: response.text || "Hello! How can I support your architecture goals today?",
+          type: "text",
+          timestamp: new Date().toISOString(),
+          status: "read",
+          starred: false,
+          pinned: false,
+          edited: false,
+          reactions: [],
+        };
+
+        MESSAGES.push(replyMsg);
+        if (chat) {
+          chat.typingUsers = [];
+          chat.lastMessage = {
+            text: replyMsg.text,
+            timestamp: replyMsg.timestamp,
+            senderId: "user-gemini",
+          };
+        }
+      } catch (err) {
+        console.error("Gemini chat automation failure:", err);
+        const replyMsg: Message = {
+          id: `msg-${Date.now()}`,
+          chatId,
+          senderId: "user-gemini",
+          text: `⚠️ Aether AI Assistant is offline. Please configure your **GEMINI_API_KEY** in the AI Studio Secrets panel.\n\nRecieved your request: "${userMsg.text}"`,
+          type: "text",
+          timestamp: new Date().toISOString(),
+          status: "read",
+          starred: false,
+          pinned: false,
+          edited: false,
+          reactions: [],
+        };
+        MESSAGES.push(replyMsg);
+        if (chat) {
+          chat.typingUsers = [];
+          chat.lastMessage = {
+            text: replyMsg.text,
+            timestamp: replyMsg.timestamp,
+            senderId: "user-gemini",
+          };
+        }
+      }
+    }, 1500);
+    return;
+  }
+
+  // If it's a 1-to-1 or group thread
+  const senderId = chatId === "chat-group-dev" ? "user-zara" : chatId.replace("chat-", "");
+  const persona = REPLIES_PERSONA[senderId];
+
+  if (!persona) return; // Unhandled participant or group
+
+  // Schedule typing indicators and responses
+  setTimeout(() => {
+    const chat = CHATS.find(c => c.id === chatId);
+    if (chat) chat.typingUsers = [senderId];
+
+    setTimeout(async () => {
+      let replyText = "Understood. Let me sync with the engineering team.";
+
+      try {
+        const ai = getGeminiClient();
+        const response = await ai.models.generateContent({
+          model: "gemini-3.6-flash",
+          contents: `A user sent a message: "${userMsg.text}". Responding persona instruction: ${persona.style}. Respond directly to the user message in character. Keep the response to 1-2 sentences.`,
+        });
+        replyText = response.text || replyText;
+      } catch (err) {
+        // Safe, highly realistic offline simulation responses
+        if (senderId === "user-zara") {
+          replyText = `Thanks for the update, Kishu. Let me add this to the roadmap backlog so we can track it during sprint planning.`;
+        } else if (senderId === "user-daniel") {
+          replyText = `Excellent! I'm reviewing the visual margins and container corners now. Let's make sure our padding scale is strictly proportional.`;
+        } else if (senderId === "user-sophia") {
+          replyText = `Got it. The test container has booted cleanly. I'm verifying the telemetry stack and cache logs. Let me know if you hit any rate limits.`;
+        }
+      }
+
+      const replyMsg: Message = {
+        id: `msg-${Date.now()}`,
+        chatId,
+        senderId,
+        text: replyText,
+        type: "text",
+        timestamp: new Date().toISOString(),
+        status: "delivered",
+        starred: false,
+        pinned: false,
+        edited: false,
+        reactions: [],
+      };
+
+      MESSAGES.push(replyMsg);
+      if (chat) {
+        chat.typingUsers = [];
+        chat.lastMessage = {
+          text: replyMsg.text,
+          timestamp: replyMsg.timestamp,
+          senderId,
+        };
+      }
+    }, 2000);
+  }, 1000);
+}
+
+// -----------------------------------------------------------------------------
+// VITE OR STATIC SERVING MIDDLEWARE
+// -----------------------------------------------------------------------------
+async function bootstrap() {
+  // Ensure any unmatched /api/* request returns a 404 JSON rather than falling through to HTML index
+  app.all("/api/*", (req, res) => {
+    res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.url}` });
+  });
+
+  if (process.env.NODE_ENV !== "production") {
+    console.log("Mounting Vite middleware for Development environment...");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa",
+    });
+    app.use(vite.middlewares);
+  } else {
+    console.log("Serving static production build from /dist...");
+    const distPath = path.join(process.cwd(), "dist");
+    app.use(express.static(distPath));
+    app.get("*", (req, res) => {
+      res.sendFile(path.join(distPath, "index.html"));
+    });
+  }
+
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`🚀 Aether Server successfully running on http://localhost:${PORT}`);
+  });
+}
+
+bootstrap().catch(err => {
+  console.error("Critical error bootstrapping full-stack server:", err);
+});
