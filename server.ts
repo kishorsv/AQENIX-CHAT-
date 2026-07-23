@@ -84,6 +84,7 @@ interface Message {
   locationName?: string;
   timestamp: string;
   status: "sending" | "sent" | "delivered" | "read";
+  readStatus?: "sending" | "sent" | "delivered" | "read";
   starred: boolean;
   pinned: boolean;
   edited: boolean;
@@ -676,6 +677,7 @@ app.post("/api/chats/:chatId/messages", (req, res) => {
     fileSize,
     timestamp: new Date().toISOString(),
     status: "sent",
+    readStatus: "sent",
     starred: false,
     pinned: false,
     edited: false,

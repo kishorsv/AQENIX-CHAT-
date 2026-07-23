@@ -1,7 +1,74 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, CheckCheck, ShieldAlert } from "lucide-react";
+import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette } from "lucide-react";
 import { Chat, Message, User } from "../types";
+
+export interface BackgroundPattern {
+  id: string;
+  name: string;
+  description: string;
+  containerBg: string;
+  patternCss: string;
+  previewClass: string;
+  isDark: boolean;
+}
+
+export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
+  {
+    id: "dark-dots",
+    name: "Dark Dot Matrix",
+    description: "Subtle dark slate dot grid",
+    containerBg: "bg-[#0b0f17]",
+    patternCss: "bg-[radial-gradient(#334155_1.5px,transparent_1.5px)] [background-size:16px_16px] opacity-70",
+    previewClass: "bg-[#0b0f17] bg-[radial-gradient(#334155_1.5px,transparent_1.5px)] [background-size:10px_10px]",
+    isDark: true,
+  },
+  {
+    id: "cyber-grid",
+    name: "Cyber Blueprint",
+    description: "Deep blue tech grid mesh",
+    containerBg: "bg-[#060b18]",
+    patternCss: "bg-[linear-gradient(to_right,rgba(59,130,246,0.15)_1px,transparent_1px),linear-gradient(to_bottom,rgba(59,130,246,0.15)_1px,transparent_1px)] bg-[size:24px_24px]",
+    previewClass: "bg-[#060b18] bg-[linear-gradient(to_right,rgba(59,130,246,0.25)_1px,transparent_1px),linear-gradient(to_bottom,rgba(59,130,246,0.25)_1px,transparent_1px)] bg-[size:12px_12px]",
+    isDark: true,
+  },
+  {
+    id: "emerald-matrix",
+    name: "Emerald Matrix",
+    description: "Dark emerald geometric grid",
+    containerBg: "bg-[#04120f]",
+    patternCss: "bg-[linear-gradient(to_right,rgba(16,185,129,0.15)_1px,transparent_1px),linear-gradient(to_bottom,rgba(16,185,129,0.15)_1px,transparent_1px)] bg-[size:20px_20px]",
+    previewClass: "bg-[#04120f] bg-[linear-gradient(to_right,rgba(16,185,129,0.25)_1px,transparent_1px),linear-gradient(to_bottom,rgba(16,185,129,0.25)_1px,transparent_1px)] bg-[size:10px_10px]",
+    isDark: true,
+  },
+  {
+    id: "midnight-mesh",
+    name: "Midnight Mesh",
+    description: "Dark indigo mesh with radial focus",
+    containerBg: "bg-[#090914]",
+    patternCss: "bg-[radial-gradient(#4338ca_1.5px,transparent_1.5px)] [background-size:14px_14px] opacity-80",
+    previewClass: "bg-[#090914] bg-[radial-gradient(#4338ca_1.5px,transparent_1.5px)] [background-size:8px_8px]",
+    isDark: true,
+  },
+  {
+    id: "abstract-charcoal",
+    name: "Abstract Charcoal",
+    description: "Minimalist dark slate texture",
+    containerBg: "bg-[#111827]",
+    patternCss: "bg-[radial-gradient(#4b5563_1.2px,transparent_1.2px)] [background-size:12px_12px] opacity-60",
+    previewClass: "bg-[#111827] bg-[radial-gradient(#4b5563_1.2px,transparent_1.2px)] [background-size:8px_8px]",
+    isDark: true,
+  },
+  {
+    id: "default-light",
+    name: "Default Light",
+    description: "Classic light workspace canvas",
+    containerBg: "bg-slate-100",
+    patternCss: "bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03]",
+    previewClass: "bg-slate-100 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:8px_8px]",
+    isDark: false,
+  },
+];
 
 interface ChatAreaProps {
   chat: Chat | null;
@@ -28,11 +95,17 @@ export default function ChatArea({
   const [showAttachments, setShowAttachments] = useState(false);
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState("");
+  const [showBgSelector, setShowBgSelector] = useState(false);
+  const [bgPatternId, setBgPatternId] = useState<string>(
+    () => localStorage.getItem("aether_chat_bg") || "dark-dots"
+  );
   const [replyingMessage, setReplyingMessage] = useState<Message | null>(null);
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
   const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+
+  const activePattern = BACKGROUND_PATTERNS.find((p) => p.id === bgPatternId) || BACKGROUND_PATTERNS[0];
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recordingTimerRef = useRef<any>(null);
@@ -156,7 +229,10 @@ export default function ChatArea({
     
     const dateMatch = dateStrFull.includes(query) || dateStrLocale.includes(query) || timeStrLocale.includes(query);
     
-    return textMatch || fileNameMatch || locationMatch || senderMatch || dateMatch;
+    const isStarredQuery = query === "starred" || query === "star";
+    const starMatch = isStarredQuery && msg.starred;
+
+    return textMatch || fileNameMatch || locationMatch || senderMatch || dateMatch || starMatch;
   });
 
   const emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
@@ -203,8 +279,23 @@ export default function ChatArea({
           )}
 
           <button
+            id="chat-bg-pattern-toggle"
+            onClick={() => {
+              setShowBgSelector(!showBgSelector);
+              if (chatSearchOpen) setChatSearchOpen(false);
+            }}
+            className={`p-2 rounded-lg transition ${showBgSelector ? "bg-slate-100 text-slate-900 ring-2 ring-indigo-500/30" : "text-slate-500 hover:bg-slate-100"}`}
+            title="Chat Background Pattern"
+          >
+            <Palette className="w-4.5 h-4.5" />
+          </button>
+
+          <button
             id="chat-search-toggle"
-            onClick={() => setChatSearchOpen(!chatSearchOpen)}
+            onClick={() => {
+              setChatSearchOpen(!chatSearchOpen);
+              if (showBgSelector) setShowBgSelector(false);
+            }}
             className={`p-2 rounded-lg transition ${chatSearchOpen ? "bg-slate-100 text-slate-900 animate-pulse" : "text-slate-500 hover:bg-slate-100"}`}
             title="Search Messages"
           >
@@ -222,6 +313,18 @@ export default function ChatArea({
         </div>
       </div>
 
+      {/* Background Selector Bar */}
+      {showBgSelector && (
+        <ChatBackgroundSelector
+          selectedPatternId={bgPatternId}
+          onSelectPattern={(id) => {
+            setBgPatternId(id);
+            localStorage.setItem("aether_chat_bg", id);
+          }}
+          onClose={() => setShowBgSelector(false)}
+        />
+      )}
+
       {/* Inline Search Bar */}
       {chatSearchOpen && (
         <ChatSearch
@@ -233,9 +336,9 @@ export default function ChatArea({
       )}
 
       {/* Messages Pane Container */}
-      <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4 bg-slate-100 relative scrollbar-thin">
+      <div className={`flex-1 overflow-y-auto px-6 py-4 space-y-4 relative scrollbar-thin transition-colors duration-300 ${activePattern.containerBg}`}>
         {/* Wallpapers background textures */}
-        <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px]" />
+        <div className={`absolute inset-0 pointer-events-none transition-all duration-300 ${activePattern.patternCss}`} />
 
         <AnimatePresence initial={false}>
           {renderedMessages.length === 0 ? (
@@ -270,7 +373,13 @@ export default function ChatArea({
                 >
                 {/* Bubble card */}
                 <div className={`max-w-md rounded-2xl p-3.5 shadow-sm relative ${
-                  isMe ? "bg-slate-900 text-white rounded-tr-none" : "bg-white text-slate-800 rounded-tl-none border border-slate-200/80"
+                  isMe
+                    ? activePattern.isDark
+                      ? "bg-indigo-600 text-white rounded-tr-none border border-indigo-500/50 shadow-md"
+                      : "bg-slate-900 text-white rounded-tr-none"
+                    : activePattern.isDark
+                      ? "bg-slate-900/95 text-slate-100 rounded-tl-none border border-slate-700/80 shadow-md"
+                      : "bg-white text-slate-800 rounded-tl-none border border-slate-200/80"
                 }`}>
                   
                   {/* Pinned label header */}
@@ -350,12 +459,30 @@ export default function ChatArea({
                   </div>
 
                   {/* Bubble timestamp & metadata status */}
-                  <div className="flex justify-end items-center gap-1.5 mt-2 text-[9px] opacity-60">
-                    {msg.edited && <span>Edited</span>}
-                    <span>
-                      {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                    {isMe && <CheckCheck className="w-3.5 h-3.5 text-slate-400" />}
+                  <div className="flex justify-end items-center gap-1.5 mt-2 text-[9px]">
+                    <button
+                      id={`star-bubble-toggle-${msg.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onMessageAction(msg.id, "star");
+                      }}
+                      className={`p-0.5 rounded transition ${
+                        msg.starred
+                          ? "text-amber-400 opacity-100 hover:scale-110"
+                          : "text-slate-400 opacity-0 group-hover:opacity-70 hover:opacity-100"
+                      }`}
+                      title={msg.starred ? "Unstar message" : "Star message"}
+                    >
+                      <Star className={`w-3 h-3 ${msg.starred ? "fill-amber-400 text-amber-400" : ""}`} />
+                    </button>
+
+                    <div className="flex items-center gap-1 opacity-60">
+                      {msg.edited && <span>Edited</span>}
+                      <span>
+                        {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      {isMe && <DeliveryStatusIndicator status={msg.readStatus || msg.status} />}
+                    </div>
                   </div>
 
                   {/* Reactions strip */}
@@ -401,10 +528,10 @@ export default function ChatArea({
                     <button
                       id={`star-btn-${msg.id}`}
                       onClick={() => onMessageAction(msg.id, "star")}
-                      className={`p-1 hover:bg-slate-100 rounded ${msg.starred ? "text-amber-500" : "text-slate-400"}`}
-                      title="Star"
+                      className={`p-1 hover:bg-slate-100 rounded transition ${msg.starred ? "text-amber-500 font-bold" : "text-slate-400 hover:text-slate-600"}`}
+                      title={msg.starred ? "Unstar Message" : "Star Message"}
                     >
-                      <Star className="w-3.5 h-3.5" />
+                      <Star className={`w-3.5 h-3.5 ${msg.starred ? "fill-amber-400 text-amber-500" : ""}`} />
                     </button>
 
                     <button
@@ -635,6 +762,107 @@ function ChatSearch({ searchQuery, onSearchQueryChange, onClose, matchCount }: C
       >
         Cancel
       </button>
+    </div>
+  );
+}
+
+function DeliveryStatusIndicator({ status }: { status?: "sending" | "sent" | "delivered" | "read" }) {
+  const currentStatus = status || "sent";
+  switch (currentStatus) {
+    case "sending":
+      return (
+        <span className="flex items-center gap-0.5 text-slate-400" title="Sending...">
+          <Clock className="w-3 h-3 animate-spin" />
+        </span>
+      );
+    case "sent":
+      return (
+        <span className="flex items-center gap-0.5 text-slate-400" title="Sent">
+          <Check className="w-3.5 h-3.5" />
+        </span>
+      );
+    case "delivered":
+      return (
+        <span className="flex items-center gap-0.5 text-slate-400" title="Delivered">
+          <CheckCheck className="w-3.5 h-3.5" />
+        </span>
+      );
+    case "read":
+      return (
+        <span className="flex items-center gap-0.5 text-sky-400" title="Read">
+          <CheckCheck className="w-3.5 h-3.5 font-bold" />
+        </span>
+      );
+    default:
+      return (
+        <span className="flex items-center gap-0.5 text-slate-400" title="Sent">
+          <Check className="w-3.5 h-3.5" />
+        </span>
+      );
+  }
+}
+
+interface ChatBackgroundSelectorProps {
+  selectedPatternId: string;
+  onSelectPattern: (id: string) => void;
+  onClose: () => void;
+}
+
+function ChatBackgroundSelector({ selectedPatternId, onSelectPattern, onClose }: ChatBackgroundSelectorProps) {
+  return (
+    <div id="chat-background-selector-bar" className="bg-white border-b border-slate-200 px-6 py-3.5 animate-slide-down shadow-sm">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <Palette className="w-4 h-4 text-indigo-600" />
+          <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+            Custom Chat Background
+          </h4>
+          <span className="text-[10px] bg-slate-100 text-slate-500 font-semibold px-2 py-0.5 rounded-full">
+            Abstract Dark & Light Patterns
+          </span>
+        </div>
+        <button
+          id="chat-bg-selector-close"
+          onClick={onClose}
+          className="text-xs text-slate-400 hover:text-slate-700 font-bold p-1 rounded hover:bg-slate-100 transition"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+        {BACKGROUND_PATTERNS.map((pattern) => {
+          const isSelected = pattern.id === selectedPatternId;
+          return (
+            <button
+              key={pattern.id}
+              id={`bg-pattern-opt-${pattern.id}`}
+              onClick={() => onSelectPattern(pattern.id)}
+              className={`flex flex-col items-start text-left p-2 rounded-xl border transition relative overflow-hidden group ${
+                isSelected
+                  ? "border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/20"
+                  : "border-slate-200 hover:border-slate-300 bg-slate-50/50 hover:bg-slate-50"
+              }`}
+            >
+              {/* Pattern Thumbnail Box */}
+              <div className={`w-full h-12 rounded-lg mb-2 relative overflow-hidden border ${pattern.isDark ? "border-slate-800" : "border-slate-200"} ${pattern.previewClass}`}>
+                {isSelected && (
+                  <div className="absolute top-1 right-1 bg-indigo-600 text-white p-0.5 rounded-full shadow">
+                    <Check className="w-3 h-3 stroke-[3]" />
+                  </div>
+                )}
+              </div>
+
+              <span className={`text-xs font-bold truncate w-full ${isSelected ? "text-indigo-900" : "text-slate-800"}`}>
+                {pattern.name}
+              </span>
+              <span className="text-[9px] text-slate-400 line-clamp-1">
+                {pattern.description}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

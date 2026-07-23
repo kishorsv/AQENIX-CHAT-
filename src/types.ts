@@ -45,6 +45,7 @@ export interface Message {
   locationName?: string;
   timestamp: string;
   status: "sending" | "sent" | "delivered" | "read";
+  readStatus?: "sending" | "sent" | "delivered" | "read";
   starred: boolean;
   pinned: boolean;
   edited: boolean;
