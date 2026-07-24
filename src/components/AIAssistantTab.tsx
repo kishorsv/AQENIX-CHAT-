@@ -89,8 +89,8 @@ export default function AIAssistantTab({ activeChat, onSendText }: AIAssistantTa
           <Sparkles className="w-5 h-5" />
         </div>
         <div>
-          <h3 className="font-bold text-slate-900 text-sm tracking-tight">Gemini Smart Assistant</h3>
-          <p className="text-[10px] text-slate-400 font-semibold">RAG powered enterprise translation & summarizer</p>
+          <h3 className="font-bold text-slate-900 text-sm tracking-tight">AYQENIX Gemini Intelligence</h3>
+          <p className="text-[10px] text-slate-400 font-semibold">Real-time global translation, summarization & smart draft helper</p>
         </div>
       </div>
 

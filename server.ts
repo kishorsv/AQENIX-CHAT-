@@ -54,6 +54,7 @@ interface User {
   isBlocked: boolean;
   avatarColor: string;
   role: "admin" | "user";
+  readReceipts?: boolean;
 }
 
 interface Report {
@@ -83,8 +84,8 @@ interface Message {
   longitude?: number;
   locationName?: string;
   timestamp: string;
-  status: "sending" | "sent" | "delivered" | "read";
-  readStatus?: "sending" | "sent" | "delivered" | "read";
+  status: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
+  readStatus?: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
   starred: boolean;
   pinned: boolean;
   edited: boolean;
@@ -109,6 +110,7 @@ interface Chat {
     text: string;
     timestamp: string;
     senderId: string;
+    status?: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
   };
   typingUsers: string[]; // User IDs currently typing
   inviteCode?: string; // For group joins
@@ -135,9 +137,12 @@ interface CallRecord {
   receiverId: string;
   chatName?: string; // For groups
   type: "voice" | "video";
-  status: "missed" | "completed" | "declined" | "ongoing";
+  status: "missed" | "completed" | "declined" | "ongoing" | "scheduled";
   timestamp: string;
   durationSeconds: number;
+  scheduledTime?: string;
+  title?: string;
+  reminderSent?: boolean;
 }
 
 interface AuditLog {
@@ -158,7 +163,7 @@ const USERS: User[] = [
     name: "Kishu Kishor",
     phone: "+1 (555) 019-2831",
     email: "kishukishorsv123@gmail.com",
-    bio: "Enterprise Developer & System Architect | Powered by Aether Chat 🚀",
+    bio: "Enterprise Developer & System Architect | Powered by AYQENIX Chat AI 🚀",
     profileImage: "",
     country: "United States",
     language: "English",
@@ -169,14 +174,15 @@ const USERS: User[] = [
     isBlocked: false,
     avatarColor: "bg-emerald-600",
     role: "admin",
+    readReceipts: true,
   },
   {
     id: "user-zara",
     username: "zara_pm",
     name: "Zara (Product Manager)",
     phone: "+1 (555) 234-9812",
-    email: "zara.prod@aether.io",
-    bio: "Scrumming features & building roadmaps. Talk to me about Q3 deliverables!",
+    email: "zara.prod@ayqenix.io",
+    bio: "Scrumming global communication features & building roadmaps. Talk to me about Q3 deliverables!",
     profileImage: "",
     country: "Canada",
     language: "English",
@@ -192,8 +198,8 @@ const USERS: User[] = [
     id: "user-daniel",
     username: "daniel_design",
     name: "Daniel (Lead Designer)",
-    phone: "+1 (555) 876-5432",
-    email: "daniel.create@aether.io",
+    phone: "+44 20 7946 0912",
+    email: "daniel.create@ayqenix.io",
     bio: "Obsessed with perfect ratios, baseline alignment, and gorgeous light themes. 🎨",
     profileImage: "",
     country: "United Kingdom",
@@ -207,11 +213,65 @@ const USERS: User[] = [
     role: "user",
   },
   {
+    id: "user-aanya",
+    username: "aanya_dev",
+    name: "Aanya Sharma",
+    phone: "+91 98765 43210",
+    email: "aanya.sharma@ayqenix.io",
+    bio: "Lead Systems Engineer in Bengaluru 🇮🇳. Building low-latency VoIP & Mesh protocols.",
+    profileImage: "",
+    country: "India",
+    language: "Hindi / English",
+    timezone: "GMT+5:30",
+    status: "online",
+    lastSeen: "Just now",
+    isFavorite: true,
+    isBlocked: false,
+    avatarColor: "bg-amber-600",
+    role: "user",
+  },
+  {
+    id: "user-kenji",
+    username: "kenji_tokyo",
+    name: "Kenji Sato",
+    phone: "+81 3 5555 0142",
+    email: "kenji.tokyo@ayqenix.io",
+    bio: "Tokyo Infrastructure Specialist 🇯🇵. Optimizing 5G satellite relay routes.",
+    profileImage: "",
+    country: "Japan",
+    language: "Japanese / English",
+    timezone: "GMT+9",
+    status: "online",
+    lastSeen: "Just now",
+    isFavorite: false,
+    isBlocked: false,
+    avatarColor: "bg-red-600",
+    role: "user",
+  },
+  {
+    id: "user-tariq",
+    username: "tariq_dubai",
+    name: "Tariq Al-Maktoum",
+    phone: "+971 4 321 8899",
+    email: "tariq.dubai@ayqenix.io",
+    bio: "Enterprise Security Operations in Dubai 🇦🇪. End-to-end encryption auditor.",
+    profileImage: "",
+    country: "United Arab Emirates",
+    language: "Arabic / English",
+    timezone: "GMT+4",
+    status: "online",
+    lastSeen: "12m ago",
+    isFavorite: false,
+    isBlocked: false,
+    avatarColor: "bg-cyan-600",
+    role: "user",
+  },
+  {
     id: "user-sophia",
     username: "sophia_tech",
     name: "Sophia (Tech Support)",
-    phone: "+1 (555) 432-1098",
-    email: "sophia.support@aether.io",
+    phone: "+65 6789 0123",
+    email: "sophia.support@ayqenix.io",
     bio: "Resolving production issues 24/7. Ask me anything, or let my Gemini Auto-Responder help!",
     profileImage: "",
     country: "Singapore",
@@ -226,10 +286,10 @@ const USERS: User[] = [
   },
   {
     id: "user-gemini",
-    username: "aether_ai",
-    name: "Aether AI Assistant",
+    username: "ayqenix_ai",
+    name: "AYQENIX AI Assistant",
     phone: "+0 (000) 000-0000",
-    email: "gemini@aether.io",
+    email: "gemini@ayqenix.io",
     bio: "Official AI Companion. Powered by Gemini 3.6 Flash. I can summarize, translate, answer questions, or generate ideas!",
     profileImage: "",
     country: "Cloud Engine",
@@ -295,13 +355,14 @@ const CHATS: Chat[] = [
       text: "Sophia, did you see the server logs for the rate-limiting spikes?",
       timestamp: new Date(Date.now() - 600000).toISOString(),
       senderId: "user-me",
+      status: "pending",
     },
     typingUsers: [],
     inviteCode: "ENG-CORE-998",
   },
   {
     id: "chat-gemini",
-    name: "🔮 Aether AI Assistant",
+    name: "🔮 AYQENIX AI Assistant",
     type: "one-to-one",
     participants: ["user-me", "user-gemini"],
     admins: [],
@@ -444,6 +505,20 @@ let MESSAGES: Message[] = [
     type: "text",
     timestamp: new Date().toISOString(),
     status: "read",
+    starred: false,
+    pinned: false,
+    edited: false,
+    reactions: [],
+  },
+  {
+    id: "msg-group-dev-queued-1",
+    chatId: "chat-group-dev",
+    senderId: "user-me",
+    text: "Sophia, did you see the server logs for the rate-limiting spikes?",
+    type: "text",
+    timestamp: new Date(Date.now() - 600000).toISOString(),
+    status: "pending",
+    readStatus: "pending",
     starred: false,
     pinned: false,
     edited: false,
@@ -616,17 +691,48 @@ app.get("/api/users", (req, res) => {
 });
 
 app.post("/api/profile/update", (req, res) => {
-  const { name, bio, language, country, timezone, role } = req.body;
+  const { name, bio, language, country, timezone, role, readReceipts } = req.body;
   const me = USERS.find(u => u.id === "user-me");
   if (me) {
-    if (name) me.name = name;
-    if (bio) me.bio = bio;
-    if (language) me.language = language;
-    if (country) me.country = country;
-    if (timezone) me.timezone = timezone;
-    if (role) me.role = role as any;
+    if (name !== undefined) me.name = name;
+    if (bio !== undefined) me.bio = bio;
+    if (language !== undefined) me.language = language;
+    if (country !== undefined) me.country = country;
+    if (timezone !== undefined) me.timezone = timezone;
+    if (role !== undefined) me.role = role as any;
+    if (readReceipts !== undefined) me.readReceipts = Boolean(readReceipts);
   }
-  res.json({ success: true, user: me });
+  res.json({ success: true, user: me, users: USERS });
+});
+
+app.patch("/api/users/me", (req, res) => {
+  const { name, bio, language, country, timezone, role, readReceipts } = req.body;
+  const me = USERS.find(u => u.id === "user-me");
+  if (me) {
+    if (name !== undefined) me.name = name;
+    if (bio !== undefined) me.bio = bio;
+    if (language !== undefined) me.language = language;
+    if (country !== undefined) me.country = country;
+    if (timezone !== undefined) me.timezone = timezone;
+    if (role !== undefined) me.role = role as any;
+    if (readReceipts !== undefined) me.readReceipts = Boolean(readReceipts);
+  }
+  res.json({ success: true, user: me, users: USERS });
+});
+
+app.post("/api/users/me", (req, res) => {
+  const { name, bio, language, country, timezone, role, readReceipts } = req.body;
+  const me = USERS.find(u => u.id === "user-me");
+  if (me) {
+    if (name !== undefined) me.name = name;
+    if (bio !== undefined) me.bio = bio;
+    if (language !== undefined) me.language = language;
+    if (country !== undefined) me.country = country;
+    if (timezone !== undefined) me.timezone = timezone;
+    if (role !== undefined) me.role = role as any;
+    if (readReceipts !== undefined) me.readReceipts = Boolean(readReceipts);
+  }
+  res.json({ success: true, user: me, users: USERS });
 });
 
 // Chats
@@ -656,6 +762,23 @@ app.post("/api/chats/create", (req, res) => {
 });
 
 // Messages
+app.get("/api/messages/search", (req, res) => {
+  const query = ((req.query.q as string) || "").toLowerCase().trim();
+  if (!query) {
+    return res.json([]);
+  }
+  const results = MESSAGES.filter((m) => m.text.toLowerCase().includes(query)).map((m) => {
+    const chat = CHATS.find((c) => c.id === m.chatId);
+    const sender = USERS.find((u) => u.id === m.senderId);
+    return {
+      ...m,
+      chatName: chat ? chat.name : "Conversation",
+      senderName: sender ? sender.name : "User",
+    };
+  });
+  res.json(results);
+});
+
 app.get("/api/chats/:chatId/messages", (req, res) => {
   const { chatId } = req.params;
   const chatMessages = MESSAGES.filter(m => m.chatId === chatId);
@@ -664,7 +787,9 @@ app.get("/api/chats/:chatId/messages", (req, res) => {
 
 app.post("/api/chats/:chatId/messages", (req, res) => {
   const { chatId } = req.params;
-  const { text, type, mediaUrl, fileName, fileSize, replyToId } = req.body;
+  const { text, type, mediaUrl, fileName, fileSize, replyToId, status: reqStatus } = req.body;
+
+  const initialStatus = reqStatus || "sent";
 
   const newMessage: Message = {
     id: `msg-${Date.now()}`,
@@ -676,8 +801,8 @@ app.post("/api/chats/:chatId/messages", (req, res) => {
     fileName,
     fileSize,
     timestamp: new Date().toISOString(),
-    status: "sent",
-    readStatus: "sent",
+    status: initialStatus,
+    readStatus: initialStatus,
     starred: false,
     pinned: false,
     edited: false,
@@ -695,6 +820,7 @@ app.post("/api/chats/:chatId/messages", (req, res) => {
       text: type === "text" ? text : `[${type}] ${fileName || ""}`,
       timestamp: newMessage.timestamp,
       senderId: "user-me",
+      status: initialStatus,
     };
   }
 
@@ -703,14 +829,48 @@ app.post("/api/chats/:chatId/messages", (req, res) => {
     id: `log-${Date.now()}`,
     timestamp: new Date().toISOString(),
     category: "message",
-    message: `Message of type ${type || "text"} dispatched to chat ${chatId}`,
+    message: `Message of type ${type || "text"} (${initialStatus}) dispatched to chat ${chatId}`,
     userId: "user-me",
   });
 
-  // SIMULATE RESPONSIVENESS FROM THE RECIPIENTS (EXCEPT GEMINI DIRECT ASSISTANT)
-  triggerSimulatedRespondent(chatId, newMessage);
+  // SIMULATE RESPONSIVENESS FROM THE RECIPIENTS IF NOT QUEUED/OFFLINE/PENDING
+  if (initialStatus !== "pending" && initialStatus !== "queued" && initialStatus !== "offline") {
+    triggerSimulatedRespondent(chatId, newMessage);
+  }
 
   res.json(newMessage);
+});
+
+// Flush/sync queued messages
+app.post("/api/messages/flush-queue", (req, res) => {
+  let flushedCount = 0;
+  MESSAGES.forEach((m) => {
+    if (m.status === "pending" || m.status === "queued" || m.status === "offline") {
+      m.status = "sent";
+      m.readStatus = "sent";
+      flushedCount++;
+      const chat = CHATS.find((c) => c.id === m.chatId);
+      if (chat && chat.lastMessage?.timestamp === m.timestamp) {
+        chat.lastMessage.status = "sent";
+      }
+    }
+  });
+  res.json({ success: true, flushedCount });
+});
+
+app.post("/api/messages/:messageId/sync", (req, res) => {
+  const { messageId } = req.params;
+  const msg = MESSAGES.find((m) => m.id === messageId);
+  if (msg) {
+    msg.status = "sent";
+    msg.readStatus = "sent";
+    const chat = CHATS.find((c) => c.id === msg.chatId);
+    if (chat && chat.lastMessage?.timestamp === msg.timestamp) {
+      chat.lastMessage.status = "sent";
+    }
+    return res.json({ success: true, message: msg });
+  }
+  res.status(404).json({ error: "Message not found" });
 });
 
 // Reactions, editing, pinning, deleting
@@ -791,6 +951,42 @@ app.post("/api/calls/trigger", (req, res) => {
   res.json(newCall);
 });
 
+app.post("/api/calls/schedule", (req, res) => {
+  const { receiverId, type, scheduledTime, title } = req.body;
+  const newCall: CallRecord = {
+    id: `call-sch-${Date.now()}`,
+    callerId: "user-me",
+    receiverId: receiverId || "user-zara",
+    type: type || "voice",
+    status: "scheduled",
+    timestamp: new Date().toISOString(),
+    scheduledTime: scheduledTime || new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    durationSeconds: 0,
+    title: title || "Scheduled Call",
+    reminderSent: false,
+  };
+  CALLS.unshift(newCall);
+
+  AUDIT_LOGS.unshift({
+    id: `log-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    category: "call",
+    message: `Scheduled ${newCall.type} call '${newCall.title}' for ${new Date(newCall.scheduledTime).toLocaleString()}`,
+    userId: "user-me"
+  });
+
+  res.json({ success: true, call: newCall, calls: CALLS });
+});
+
+app.post("/api/calls/:callId/reminder-triggered", (req, res) => {
+  const { callId } = req.params;
+  const call = CALLS.find(c => c.id === callId);
+  if (call) {
+    call.reminderSent = true;
+  }
+  res.json({ success: true, call, calls: CALLS });
+});
+
 app.post("/api/calls/:callId/end", (req, res) => {
   const { callId } = req.params;
   const { durationSeconds } = req.body;
@@ -799,7 +995,7 @@ app.post("/api/calls/:callId/end", (req, res) => {
     call.status = "completed";
     call.durationSeconds = durationSeconds || 35;
   }
-  res.json({ success: true, call });
+  res.json({ success: true, call, calls: CALLS });
 });
 
 // Admin Monitoring and logs
@@ -1070,7 +1266,7 @@ function triggerSimulatedRespondent(chatId: string, userMsg: Message) {
           model: "gemini-3.6-flash",
           contents: contents,
           config: {
-            systemInstruction: "You are the Aether AI Assistant, an integrated AI agent embedded in this secure corporate messaging platform. You provide incredibly smart, professional, helpful answers. Use clean bullet points where appropriate.",
+            systemInstruction: "You are the AYQENIX AI Assistant, an integrated AI agent embedded in this global internet communication platform. You provide smart, helpful, professional answers. Use clean bullet points where appropriate.",
           }
         });
 
@@ -1078,7 +1274,7 @@ function triggerSimulatedRespondent(chatId: string, userMsg: Message) {
           id: `msg-${Date.now()}`,
           chatId,
           senderId: "user-gemini",
-          text: response.text || "Hello! How can I support your architecture goals today?",
+          text: response.text || "Hello! How can I support your global communication goals today?",
           type: "text",
           timestamp: new Date().toISOString(),
           status: "read",
@@ -1103,7 +1299,7 @@ function triggerSimulatedRespondent(chatId: string, userMsg: Message) {
           id: `msg-${Date.now()}`,
           chatId,
           senderId: "user-gemini",
-          text: `⚠️ Aether AI Assistant is offline. Please configure your **GEMINI_API_KEY** in the AI Studio Secrets panel.\n\nRecieved your request: "${userMsg.text}"`,
+          text: `⚠️ AYQENIX AI Assistant is offline. Please configure your **GEMINI_API_KEY** in the AI Studio Secrets panel.\n\nReceived your request: "${userMsg.text}"`,
           type: "text",
           timestamp: new Date().toISOString(),
           status: "read",

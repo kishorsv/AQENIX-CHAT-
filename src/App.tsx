@@ -39,9 +39,10 @@ export default function App() {
     type: "voice" | "video";
   } | null>(null);
 
-  // System monitoring states
+  // System monitoring & network condition states
   const [adminMetrics, setAdminMetrics] = useState<ServerMetrics | null>(null);
   const [adminLogs, setAdminLogs] = useState<AuditLog[]>([]);
+  const [networkMode, setNetworkMode] = useState<"online" | "poor" | "offline">("online");
 
   // Initial Seed fetches
   useEffect(() => {
@@ -206,6 +207,8 @@ export default function App() {
   const handleSendMessage = async (text: string, type: string, extra: any = {}) => {
     if (!activeChatId) return;
 
+    const initialStatus = networkMode === "offline" ? "offline" : networkMode === "poor" ? "pending" : (extra.status || "sent");
+
     try {
       const res = await fetch(`/api/chats/${activeChatId}/messages`, {
         method: "POST",
@@ -213,6 +216,7 @@ export default function App() {
         body: JSON.stringify({
           text,
           type,
+          status: initialStatus,
           ...extra,
         }),
       });
@@ -224,7 +228,35 @@ export default function App() {
     }
   };
 
+  const handleFlushQueue = async () => {
+    try {
+      const res = await fetch("/api/messages/flush-queue", { method: "POST" });
+      const data = await res.json();
+      if (activeChatId) {
+        fetchMessages(activeChatId);
+      }
+      fetchChats();
+      return data;
+    } catch (err) {
+      console.error("Flush queue error", err);
+    }
+  };
+
   const handleMessageAction = async (messageId: string, action: string, extra: any = {}) => {
+    if (action === "sync" || action === "retry") {
+      try {
+        const res = await fetch(`/api/messages/${messageId}/sync`, { method: "POST" });
+        const data = await res.json();
+        if (data.success) {
+          if (activeChatId) fetchMessages(activeChatId);
+          fetchChats();
+        }
+      } catch (err) {
+        console.error("Sync message error", err);
+      }
+      return;
+    }
+
     try {
       const res = await fetch(`/api/messages/${messageId}/action`, {
         method: "POST",
@@ -411,7 +443,7 @@ export default function App() {
 
         {/* Upper Brand */}
         <div className="flex items-center gap-2 text-slate-900 font-extrabold text-xl tracking-tight mt-8 z-10">
-          <Sparkles className="w-6 h-6 text-emerald-500" /> Aether Enterprise Network
+          <Sparkles className="w-6 h-6 text-emerald-500" /> AYQENIX Global Network
         </div>
 
         {/* Login Card */}
@@ -568,6 +600,9 @@ export default function App() {
             onOpenStoryViewer={() => setIsStoryViewerOpen(true)}
             onProfileUpdated={handleProfileUpdated}
             onCreateGroup={handleCreateGroup}
+            networkMode={networkMode}
+            onToggleNetworkMode={(mode) => setNetworkMode(mode)}
+            onFlushQueue={handleFlushQueue}
           />
         )}
 
@@ -601,6 +636,8 @@ export default function App() {
             onOpenCallScreen={handleTriggerCall}
             onToggleAIAssistant={() => setIsAIAssistantOpen(!isAIAssistantOpen)}
             onReportMessage={handleReportMessage}
+            networkMode={networkMode}
+            onFlushQueue={handleFlushQueue}
           />
         )}
 

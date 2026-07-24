@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette } from "lucide-react";
+import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff } from "lucide-react";
 import { Chat, Message, User } from "../types";
 
 export interface BackgroundPattern {
@@ -70,6 +70,235 @@ export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
   },
 ];
 
+function getSmartReplies(lastMsg?: Message): string[] {
+  if (!lastMsg || !lastMsg.text) {
+    return ["Sounds good! 👍", "Thanks for the update.", "I'll take a look now."];
+  }
+
+  const text = lastMsg.text.toLowerCase();
+
+  if (
+    text.includes("?") ||
+    text.includes("when") ||
+    text.includes("time") ||
+    text.includes("available") ||
+    text.includes("meet") ||
+    text.includes("schedule")
+  ) {
+    return [
+      "I'm available now 👍",
+      "Let me check my schedule 📅",
+      "How about later this afternoon?",
+    ];
+  }
+
+  if (
+    text.includes("status") ||
+    text.includes("update") ||
+    text.includes("progress") ||
+    text.includes("how is")
+  ) {
+    return [
+      "Everything is on track! 🚀",
+      "Almost finished, sending soon.",
+      "Working on it right now ⚡",
+    ];
+  }
+
+  if (
+    text.includes("thank") ||
+    text.includes("thanks") ||
+    text.includes("appreciation") ||
+    text.includes("great") ||
+    text.includes("awesome")
+  ) {
+    return [
+      "You're very welcome! 😊",
+      "Glad I could help!",
+      "Anytime! Let me know if needed.",
+    ];
+  }
+
+  if (
+    text.includes("hi") ||
+    text.includes("hello") ||
+    text.includes("hey") ||
+    text.includes("morning") ||
+    text.includes("afternoon")
+  ) {
+    return [
+      "Hey! How can I help today?",
+      "Good morning! ☀️",
+      "Hi there! All good on my end.",
+    ];
+  }
+
+  if (
+    text.includes("check") ||
+    text.includes("review") ||
+    text.includes("look") ||
+    text.includes("see")
+  ) {
+    return [
+      "On it right now! 👁️",
+      "Looks good to me 👍",
+      "I'll review and get back to you.",
+    ];
+  }
+
+  if (
+    text.includes("sorry") ||
+    text.includes("delay") ||
+    text.includes("issue") ||
+    text.includes("bug")
+  ) {
+    return [
+      "No problem at all!",
+      "Thanks for letting me know.",
+      "Let me know if you need assistance.",
+    ];
+  }
+
+  return [
+    "Sounds good! 👍",
+    "Got it, thanks!",
+    "I'll follow up shortly.",
+  ];
+}
+
+function renderHighlightedText(text: string | undefined, query: string, isMe: boolean) {
+  if (!text) return null;
+  const trimmed = query.trim();
+  if (!trimmed || trimmed.toLowerCase() === "starred" || trimmed.toLowerCase() === "star") {
+    return text;
+  }
+
+  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = text.split(new RegExp(`(${escaped})`, "gi"));
+
+  if (parts.length <= 1) return text;
+
+  return (
+    <>
+      {parts.map((part, index) => {
+        const isMatch = part.toLowerCase() === trimmed.toLowerCase();
+        if (isMatch) {
+          return (
+            <mark
+              key={index}
+              className={`rounded px-1 py-0.5 font-bold transition-colors ${
+                isMe
+                  ? "bg-amber-300 text-slate-950 shadow-2xs"
+                  : "bg-amber-300 text-slate-950 shadow-2xs"
+              }`}
+            >
+              {part}
+            </mark>
+          );
+        }
+        return part;
+      })}
+    </>
+  );
+}
+
+const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
+const EXTENDED_EMOJIS = [
+  "👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "🙏",
+  "👏", "🚀", "💯", "😍", "🤩", "🤔", "👀", "🥳",
+  "✨", "🤝", "💡", "✅", "❌", "👎", "😎", "🙌"
+];
+
+function groupReactions(
+  reactions: { userId: string; emoji: string }[] = [],
+  users: User[] = []
+) {
+  const map: { [emoji: string]: { userIds: string[]; userNames: string[] } } = {};
+
+  reactions.forEach((r) => {
+    if (!map[r.emoji]) {
+      map[r.emoji] = { userIds: [], userNames: [] };
+    }
+    map[r.emoji].userIds.push(r.userId);
+
+    const sender = users.find((u) => u.id === r.userId);
+    const name = r.userId === "user-me" ? "You" : sender?.name || r.userId;
+    map[r.emoji].userNames.push(name);
+  });
+
+  return Object.keys(map).map((emoji) => ({
+    emoji,
+    count: map[emoji].userIds.length,
+    userIds: map[emoji].userIds,
+    userNames: map[emoji].userNames,
+  }));
+}
+
+function PollCard({ msg, isMe }: { msg: Message; isMe: boolean }) {
+  const lines = msg.text.split("\n");
+  const question = lines[0].replace("📊 POLL:", "").trim();
+  const rawOptions = lines.slice(1).map((l) => l.replace(/^\d+\.\s*/, "").trim()).filter(Boolean);
+
+  const [selectedOpt, setSelectedOpt] = useState<number | null>(() => {
+    const saved = localStorage.getItem(`aether_poll_vote_${msg.id}`);
+    return saved !== null ? parseInt(saved, 10) : null;
+  });
+
+  const handleVote = (optIdx: number) => {
+    if (selectedOpt === optIdx) {
+      setSelectedOpt(null);
+      localStorage.removeItem(`aether_poll_vote_${msg.id}`);
+    } else {
+      setSelectedOpt(optIdx);
+      localStorage.setItem(`aether_poll_vote_${msg.id}`, optIdx.toString());
+    }
+  };
+
+  return (
+    <div className={`p-3.5 rounded-xl border space-y-3 ${isMe ? "bg-white/10 border-white/20 text-white" : "bg-slate-50 border-slate-200 text-slate-800"}`}>
+      <div className="flex items-center gap-2 border-b border-slate-200/40 pb-2">
+        <BarChart2 className="w-4 h-4 text-indigo-500 shrink-0" />
+        <h4 className="font-bold text-xs leading-snug">{question}</h4>
+      </div>
+      <div className="space-y-2">
+        {rawOptions.map((opt, idx) => {
+          const isVoted = selectedOpt === idx;
+          return (
+            <button
+              key={idx}
+              id={`poll-opt-${msg.id}-${idx}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleVote(idx);
+              }}
+              className={`w-full text-left p-2.5 rounded-lg border text-xs font-semibold flex items-center justify-between transition cursor-pointer ${
+                isVoted
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-xs scale-[1.01]"
+                  : isMe
+                  ? "bg-white/10 border-white/20 hover:bg-white/20 text-white"
+                  : "bg-white border-slate-200 hover:bg-slate-100 text-slate-700"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                  isVoted ? "border-white bg-white text-indigo-600" : "border-slate-300"
+                }`}>
+                  {isVoted && <CheckCircle2 className="w-3.5 h-3.5 fill-current" />}
+                </div>
+                <span>{opt}</span>
+              </div>
+              {isVoted && <span className="text-[10px] font-bold uppercase tracking-wider bg-white/20 px-1.5 py-0.5 rounded">Voted</span>}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[10px] opacity-70 font-medium italic text-right">
+        {selectedOpt !== null ? "Your vote is recorded" : "Tap an option to vote"}
+      </p>
+    </div>
+  );
+}
+
 interface ChatAreaProps {
   chat: Chat | null;
   messages: Message[];
@@ -79,6 +308,8 @@ interface ChatAreaProps {
   onOpenCallScreen: (receiverId: string, type: "voice" | "video") => void;
   onToggleAIAssistant: () => void;
   onReportMessage: (messageId: string, reason: string) => void;
+  networkMode?: "online" | "poor" | "offline";
+  onFlushQueue?: () => void;
 }
 
 export default function ChatArea({
@@ -90,25 +321,142 @@ export default function ChatArea({
   onOpenCallScreen,
   onToggleAIAssistant,
   onReportMessage,
+  networkMode = "online",
+  onFlushQueue,
 }: ChatAreaProps) {
-  const [inputText, setInputText] = useState("");
+  const [inputText, setInputText] = useState(() => {
+    return chat?.id ? localStorage.getItem(`aether_chat_draft_${chat.id}`) || "" : "";
+  });
+  const [replyingMessage, setReplyingMessage] = useState<Message | null>(null);
+  const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+
+  // Sync draft from localStorage whenever active chat changes
+  useEffect(() => {
+    if (!chat?.id) {
+      setInputText("");
+      setEditingMessage(null);
+      setReplyingMessage(null);
+      return;
+    }
+    setEditingMessage(null);
+    setReplyingMessage(null);
+    const savedDraft = localStorage.getItem(`aether_chat_draft_${chat.id}`);
+    setInputText(savedDraft || "");
+  }, [chat?.id]);
+
+  // Save/clear draft in localStorage whenever inputText updates (unless actively editing a message)
+  useEffect(() => {
+    if (!chat?.id || editingMessage) return;
+    if (inputText.trim()) {
+      localStorage.setItem(`aether_chat_draft_${chat.id}`, inputText);
+    } else {
+      localStorage.removeItem(`aether_chat_draft_${chat.id}`);
+    }
+  }, [inputText, chat?.id, editingMessage]);
   const [showAttachments, setShowAttachments] = useState(false);
   const [chatSearchOpen, setChatSearchOpen] = useState(false);
   const [chatSearchQuery, setChatSearchQuery] = useState("");
   const [showBgSelector, setShowBgSelector] = useState(false);
+  const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [bgPatternId, setBgPatternId] = useState<string>(
     () => localStorage.getItem("aether_chat_bg") || "dark-dots"
   );
-  const [replyingMessage, setReplyingMessage] = useState<Message | null>(null);
-  const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const me = users.find((u) => u.id === "user-me");
+  const [readReceiptsEnabled, setReadReceiptsEnabled] = useState<boolean>(() => {
+    if (me?.readReceipts !== undefined) return me.readReceipts;
+    const saved = localStorage.getItem("aether_read_receipts_enabled");
+    return saved !== null ? JSON.parse(saved) : true;
+  });
+
+  useEffect(() => {
+    if (me?.readReceipts !== undefined) {
+      setReadReceiptsEnabled(me.readReceipts);
+    }
+  }, [me?.readReceipts]);
+
+  const handleToggleReadReceipts = () => {
+    const nextVal = !readReceiptsEnabled;
+    setReadReceiptsEnabled(nextVal);
+    localStorage.setItem("aether_read_receipts_enabled", JSON.stringify(nextVal));
+    fetch("/api/users/me", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ readReceipts: nextVal }),
+    }).catch((err) => console.error("Error updating read receipts preference:", err));
+  };
   const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
+  const [emojiPickerMsgId, setEmojiPickerMsgId] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+
+  const [fabOpen, setFabOpen] = useState(false);
+  const [showPollModal, setShowPollModal] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+
+  const handleCreatePoll = (e: React.FormEvent) => {
+    e.preventDefault();
+    const validQuestion = pollQuestion.trim();
+    const validOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
+
+    if (!validQuestion || validOptions.length < 2) return;
+
+    const pollText = `📊 POLL: ${validQuestion}\n` + validOptions.map((opt, i) => `${i + 1}. ${opt}`).join("\n");
+
+    onSendMessage(pollText, "text");
+    setShowPollModal(false);
+    setPollQuestion("");
+    setPollOptions(["", ""]);
+  };
 
   const activePattern = BACKGROUND_PATTERNS.find((p) => p.id === bgPatternId) || BACKGROUND_PATTERNS[0];
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recordingTimerRef = useRef<any>(null);
+
+  const handleExportChat = () => {
+    if (!chat) return;
+    const exportData = {
+      chat: {
+        id: chat.id,
+        name: chat.name,
+        type: chat.type,
+        participants: chat.participants,
+      },
+      exportTimestamp: new Date().toISOString(),
+      totalMessages: messages.length,
+      messages: messages.map((msg) => ({
+        id: msg.id,
+        senderId: msg.senderId,
+        text: msg.text,
+        type: msg.type,
+        timestamp: msg.timestamp,
+        readStatus: msg.readStatus || msg.status,
+        starred: msg.starred,
+        pinned: msg.pinned,
+        edited: msg.edited,
+        mediaUrl: msg.mediaUrl,
+        fileName: msg.fileName,
+        fileSize: msg.fileSize,
+        locationName: msg.locationName,
+        reactions: msg.reactions,
+        replyToId: msg.replyToId,
+      })),
+    };
+
+    const jsonString = `data:text/json;charset=utf-8,${encodeURIComponent(
+      JSON.stringify(exportData, null, 2)
+    )}`;
+    const downloadAnchor = document.createElement("a");
+    const safeName = chat.name.replace(/[^a-z0-9]/gi, "_").toLowerCase();
+    const filename = `${safeName}_chat_export_${Date.now()}.json`;
+    downloadAnchor.setAttribute("href", jsonString);
+    downloadAnchor.setAttribute("download", filename);
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+    setShowSettingsMenu(false);
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -137,9 +485,9 @@ export default function ChatArea({
           <div className="w-16 h-16 rounded-full bg-slate-900 flex items-center justify-center text-emerald-400 mx-auto shadow-sm">
             <Sparkles className="w-8 h-8" />
           </div>
-          <h3 className="font-extrabold text-slate-900 text-lg tracking-tight">Aether Enterprise Workspace</h3>
+          <h3 className="font-extrabold text-slate-900 text-lg tracking-tight">AYQENIX Chat AI</h3>
           <p className="text-xs leading-relaxed text-slate-500">
-            Select an encrypted conversation stream from the sidebar directory, or sync new developer lines to begin instant real-time messaging.
+            Select an encrypted conversation stream from the sidebar, search global contacts, or start instant Internet messaging & HD calls.
           </p>
         </div>
       </div>
@@ -154,6 +502,21 @@ export default function ChatArea({
     } else {
       onSendMessage(inputText, "text", { replyToId: replyingMessage?.id });
       setReplyingMessage(null);
+    }
+    if (chat?.id) {
+      localStorage.removeItem(`aether_chat_draft_${chat.id}`);
+    }
+    setInputText("");
+  };
+
+  const lastReceivedMsg = [...messages].reverse().find((m) => m.senderId !== "user-me");
+  const smartReplies = getSmartReplies(lastReceivedMsg);
+
+  const handleTapSmartReply = (replyText: string) => {
+    onSendMessage(replyText, "text", { replyToId: replyingMessage?.id });
+    setReplyingMessage(null);
+    if (chat?.id) {
+      localStorage.removeItem(`aether_chat_draft_${chat.id}`);
     }
     setInputText("");
   };
@@ -310,6 +673,111 @@ export default function ChatArea({
           >
             <Sparkles className="w-4.5 h-4.5 text-indigo-500" /> AI Assistant
           </button>
+
+          {/* Settings / Options Menu Dropdown */}
+          <div className="relative">
+            <button
+              id="chat-settings-menu-toggle"
+              onClick={() => {
+                setShowSettingsMenu(!showSettingsMenu);
+                if (showBgSelector) setShowBgSelector(false);
+                if (chatSearchOpen) setChatSearchOpen(false);
+              }}
+              className={`p-2 rounded-lg transition ${
+                showSettingsMenu
+                  ? "bg-slate-100 text-slate-900 ring-2 ring-indigo-500/30"
+                  : "text-slate-500 hover:bg-slate-100"
+              }`}
+              title="Chat Settings & Options"
+            >
+              <MoreVertical className="w-4.5 h-4.5" />
+            </button>
+
+            {showSettingsMenu && (
+              <div
+                id="chat-settings-dropdown-menu"
+                className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1.5 animate-fade-in"
+              >
+                <div className="px-3 py-1.5 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Chat Settings
+                </div>
+
+                <button
+                  id="export-chat-json-btn"
+                  onClick={handleExportChat}
+                  className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-indigo-600 flex items-center gap-2.5 transition"
+                >
+                  <Download className="w-4 h-4 text-indigo-500" />
+                  <div className="flex flex-col">
+                    <span>Export Chat (JSON)</span>
+                    <span className="text-[10px] text-slate-400 font-normal">Download full message archive</span>
+                  </div>
+                </button>
+
+                <button
+                  id="menu-bg-selector-btn"
+                  onClick={() => {
+                    setShowBgSelector(!showBgSelector);
+                    setShowSettingsMenu(false);
+                  }}
+                  className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition"
+                >
+                  <Palette className="w-4 h-4 text-slate-500" />
+                  <span>Change Background</span>
+                </button>
+
+                <button
+                  id="menu-starred-filter-btn"
+                  onClick={() => {
+                    setChatSearchOpen(true);
+                    setChatSearchQuery("starred");
+                    setShowSettingsMenu(false);
+                  }}
+                  className="w-full text-left px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 transition"
+                >
+                  <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+                  <span>Starred Messages</span>
+                </button>
+
+                <div className="px-3 py-1.5 border-t border-slate-100 mt-1 bg-slate-50/60 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                  <Shield className="w-3 h-3 text-emerald-600" />
+                  <span>Privacy</span>
+                </div>
+
+                <button
+                  id="toggle-read-receipts-btn"
+                  onClick={handleToggleReadReceipts}
+                  className="w-full text-left px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center justify-between transition cursor-pointer"
+                  title={readReceiptsEnabled ? "Click to disable read receipts" : "Click to enable read receipts"}
+                >
+                  <div className="flex items-center gap-2.5">
+                    {readReceiptsEnabled ? (
+                      <Eye className="w-4 h-4 text-emerald-500 shrink-0" />
+                    ) : (
+                      <EyeOff className="w-4 h-4 text-slate-400 shrink-0" />
+                    )}
+                    <div className="flex flex-col">
+                      <span>Read Receipts</span>
+                      <span className="text-[10px] text-slate-400 font-normal">
+                        {readReceiptsEnabled ? "Enabled" : "Disabled"}
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className={`w-8 h-4.5 flex items-center rounded-full p-0.5 transition-colors duration-200 ease-in-out shrink-0 ${
+                      readReceiptsEnabled ? "bg-emerald-500" : "bg-slate-300"
+                    }`}
+                  >
+                    <div
+                      className={`bg-white w-3.5 h-3.5 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${
+                        readReceiptsEnabled ? "translate-x-3.5" : "translate-x-0"
+                      }`}
+                    />
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -340,6 +808,27 @@ export default function ChatArea({
         {/* Wallpapers background textures */}
         <div className={`absolute inset-0 pointer-events-none transition-all duration-300 ${activePattern.patternCss}`} />
 
+        {/* Queued Messages Sync Banner */}
+        {messages.some((m) => m.status === "pending" || m.status === "queued" || m.status === "offline") && (
+          <div className="relative z-10 p-3 bg-amber-500/15 border border-amber-500/40 rounded-xl flex items-center justify-between gap-3 text-xs font-semibold text-amber-200 shadow-md backdrop-blur-md">
+            <div className="flex items-center gap-2 min-w-0">
+              <Clock className="w-4 h-4 text-amber-400 animate-pulse shrink-0" />
+              <span className="truncate">
+                {messages.filter((m) => m.status === "pending" || m.status === "queued" || m.status === "offline").length} message(s) queued due to poor network conditions.
+              </span>
+            </div>
+            {onFlushQueue && (
+              <button
+                id="chat-flush-queue-banner-btn"
+                onClick={onFlushQueue}
+                className="bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold px-3 py-1 rounded-lg text-[10px] uppercase tracking-wider transition shrink-0 cursor-pointer shadow-2xs"
+              >
+                Flush & Deliver Now
+              </button>
+            )}
+          </div>
+        )}
+
         <AnimatePresence initial={false}>
           {renderedMessages.length === 0 ? (
             <motion.div
@@ -357,6 +846,20 @@ export default function ChatArea({
               const isMe = msg.senderId === "user-me";
               const senderName = getSenderName(msg.senderId);
               const repliesTo = messages.find((m) => m.id === msg.replyToId);
+
+              // Calculate whether read receipts preference is enabled for both sender and receiver(s)
+              const senderUser = users.find((u) => u.id === msg.senderId) || (msg.senderId === "user-me" ? users.find((u) => u.id === "user-me") : null);
+              const senderReadReceipts = senderUser ? senderUser.readReceipts !== false : true;
+
+              let receiverReadReceipts = true;
+              if (chat) {
+                const otherParticipantIds = chat.participants.filter((p) => p !== msg.senderId);
+                const receiverUsers = users.filter((u) => otherParticipantIds.includes(u.id));
+                if (receiverUsers.length > 0) {
+                  receiverReadReceipts = receiverUsers.every((u) => u.readReceipts !== false);
+                }
+              }
+              const bothReadReceiptsEnabled = senderReadReceipts && receiverReadReceipts && readReceiptsEnabled;
 
               return (
                 <motion.div
@@ -382,6 +885,33 @@ export default function ChatArea({
                       : "bg-white text-slate-800 rounded-tl-none border border-slate-200/80"
                 }`}>
                   
+                  {/* Queued / Offline status banner inside message bubble */}
+                  {isMe && (msg.status === "pending" || msg.status === "queued") && (
+                    <div className="text-[10px] bg-amber-500/20 text-amber-200 border border-amber-500/30 p-2 rounded-lg mb-2 font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                      <span className="flex items-center gap-1.5"><Clock className="w-3.5 h-3.5 text-amber-400 animate-pulse shrink-0" /> Queued (Poor Network)</span>
+                      <button
+                        onClick={() => onMessageAction(msg.id, "sync")}
+                        className="bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold px-2 py-0.5 rounded text-[9px] transition cursor-pointer"
+                        title="Force sync message to server"
+                      >
+                        Retry Now
+                      </button>
+                    </div>
+                  )}
+
+                  {isMe && msg.status === "offline" && (
+                    <div className="text-[10px] bg-rose-500/20 text-rose-200 border border-rose-500/30 p-2 rounded-lg mb-2 font-semibold flex items-center justify-between gap-2 shadow-2xs">
+                      <span className="flex items-center gap-1.5"><WifiOff className="w-3.5 h-3.5 text-rose-400 shrink-0" /> Queued Offline</span>
+                      <button
+                        onClick={() => onMessageAction(msg.id, "sync")}
+                        className="bg-rose-500 hover:bg-rose-600 text-white font-extrabold px-2 py-0.5 rounded text-[9px] transition cursor-pointer"
+                        title="Force sync message to server"
+                      >
+                        Deliver Now
+                      </button>
+                    </div>
+                  )}
+
                   {/* Pinned label header */}
                   {msg.pinned && (
                     <div className={`flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider mb-1 ${isMe ? "text-slate-300" : "text-slate-900"}`}>
@@ -404,13 +934,19 @@ export default function ChatArea({
                       <span className="font-bold block text-[9px] uppercase tracking-wider">
                         Replying to {getSenderName(repliesTo.senderId)}
                       </span>
-                      {repliesTo.text}
+                      {renderHighlightedText(repliesTo.text, chatSearchQuery, isMe)}
                     </div>
                   )}
 
                   {/* Text or Rich message content */}
                   <div className="text-xs leading-relaxed font-medium whitespace-pre-line break-words">
-                    {msg.type === "text" && msg.text}
+                    {msg.type === "text" && (
+                      msg.text.startsWith("📊 POLL:") ? (
+                        <PollCard msg={msg} isMe={isMe} />
+                      ) : (
+                        renderHighlightedText(msg.text, chatSearchQuery, isMe)
+                      )
+                    )}
                     
                     {msg.type === "image" && (
                       <div className="space-y-2">
@@ -421,7 +957,7 @@ export default function ChatArea({
                           className="rounded-lg max-h-48 object-cover w-full"
                         />
                         <p className="font-semibold text-[11px] flex items-center gap-1">
-                          <Image className="w-3.5 h-3.5" /> {msg.fileName} ({msg.fileSize})
+                          <Image className="w-3.5 h-3.5" /> {renderHighlightedText(msg.fileName, chatSearchQuery, isMe)} ({msg.fileSize})
                         </p>
                       </div>
                     )}
@@ -430,7 +966,7 @@ export default function ChatArea({
                       <div className={`p-3.5 rounded-xl border flex items-center gap-3 ${isMe ? "bg-white/10 border-white/20" : "bg-slate-50 border-slate-200"}`}>
                         <FileText className="w-8 h-8 text-indigo-500" />
                         <div>
-                          <p className="font-bold text-[11px] truncate">{msg.fileName}</p>
+                          <p className="font-bold text-[11px] truncate">{renderHighlightedText(msg.fileName, chatSearchQuery, isMe)}</p>
                           <span className="text-[10px] opacity-70">{msg.fileSize}</span>
                         </div>
                       </div>
@@ -442,7 +978,7 @@ export default function ChatArea({
                           <MapPin className="w-7 h-7 text-red-500 animate-bounce" />
                         </div>
                         <p className="font-semibold text-[11px] flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5" /> {msg.locationName}
+                          <MapPin className="w-3.5 h-3.5" /> {renderHighlightedText(msg.locationName, chatSearchQuery, isMe)}
                         </p>
                       </div>
                     )}
@@ -476,23 +1012,100 @@ export default function ChatArea({
                       <Star className={`w-3 h-3 ${msg.starred ? "fill-amber-400 text-amber-400" : ""}`} />
                     </button>
 
-                    <div className="flex items-center gap-1 opacity-60">
-                      {msg.edited && <span>Edited</span>}
-                      <span>
+                    <div className="flex items-center gap-1 text-[9px]">
+                      {msg.edited && <span className="opacity-60">Edited</span>}
+                      <span className="opacity-60">
                         {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                       </span>
-                      {isMe && <DeliveryStatusIndicator status={msg.readStatus || msg.status} />}
+                      {isMe && (
+                        <DeliveryStatusIndicator
+                          status={msg.readStatus || msg.status}
+                          readReceiptsEnabled={bothReadReceiptsEnabled}
+                        />
+                      )}
                     </div>
                   </div>
 
-                  {/* Reactions strip */}
-                  {msg.reactions.length > 0 && (
-                    <div className="absolute -bottom-2.5 right-2 flex gap-0.5 bg-white border border-slate-200/80 rounded-full px-1.5 py-0.5 shadow-sm text-[10px] z-10">
-                      {msg.reactions.map((r, idx) => (
-                        <span key={idx} title={getSenderName(r.userId)}>
-                          {r.emoji}
+                  {/* Interactive Reactions strip & badges */}
+                  <div className={`absolute -bottom-3 ${isMe ? "right-2" : "left-2"} flex items-center gap-1 z-20 flex-wrap max-w-[85%]`}>
+                    {groupReactions(msg.reactions || [], users).map((group, idx) => {
+                      const hasMe = group.userIds.includes("user-me");
+                      return (
+                        <button
+                          key={idx}
+                          id={`reaction-badge-${msg.id}-${group.emoji}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onMessageAction(msg.id, "react", { emoji: group.emoji });
+                          }}
+                          className={`flex items-center gap-1 border rounded-full px-2 py-0.5 text-[11px] transition-all shadow-2xs font-semibold cursor-pointer ${
+                            hasMe
+                              ? "bg-indigo-600 text-white border-indigo-600 scale-105 ring-1 ring-indigo-400"
+                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300"
+                          }`}
+                          title={`${group.userNames.join(", ")} reacted with ${group.emoji}${hasMe ? " (Click to remove)" : " (Click to add)"}`}
+                        >
+                          <span>{group.emoji}</span>
+                          {group.count > 1 && <span className="text-[10px] font-bold">{group.count}</span>}
+                        </button>
+                      );
+                    })}
+
+                    {msg.reactions && msg.reactions.length > 0 && (
+                      <button
+                        id={`add-reaction-strip-btn-${msg.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEmojiPickerMsgId(emojiPickerMsgId === msg.id ? null : msg.id);
+                        }}
+                        className="bg-white border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-indigo-600 rounded-full p-1 text-[10px] shadow-2xs transition active:scale-95 cursor-pointer"
+                        title="Add reaction"
+                      >
+                        <Smile className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Emoji Picker Popover */}
+                  {emojiPickerMsgId === msg.id && (
+                    <div
+                      id={`emoji-picker-popover-${msg.id}`}
+                      className={`absolute z-30 bottom-8 ${isMe ? "right-0" : "left-0"} bg-white border border-slate-200 rounded-2xl shadow-xl p-3 w-64 animate-fade-in`}
+                    >
+                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
+                          <Smile className="w-3.5 h-3.5 text-indigo-500" /> React to message
                         </span>
-                      ))}
+                        <button
+                          onClick={() => setEmojiPickerMsgId(null)}
+                          className="text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-100 transition"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-6 gap-1.5 max-h-36 overflow-y-auto scrollbar-thin">
+                        {EXTENDED_EMOJIS.map((em) => {
+                          const myReaction = msg.reactions?.find((r) => r.userId === "user-me");
+                          const isSelected = myReaction?.emoji === em;
+                          return (
+                            <button
+                              key={em}
+                              id={`picker-emoji-${msg.id}-${em}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onMessageAction(msg.id, "react", { emoji: em });
+                                setEmojiPickerMsgId(null);
+                              }}
+                              className={`p-1.5 text-base rounded-xl hover:bg-indigo-50 hover:scale-125 transition flex items-center justify-center cursor-pointer ${
+                                isSelected ? "bg-indigo-100 ring-2 ring-indigo-500 scale-110" : ""
+                              }`}
+                              title={isSelected ? `Remove ${em} reaction` : `React with ${em}`}
+                            >
+                              {em}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -503,17 +1116,35 @@ export default function ChatArea({
                     isMe ? "right-0" : "left-0"
                   }`}>
                     {/* Reactions buttons */}
-                    <div className="flex border-r border-neutral-200 pr-1.5 mr-1.5 gap-1">
-                      {emojis.map((em) => (
-                        <button
-                          key={em}
-                          id={`react-btn-${msg.id}-${em}`}
-                          onClick={() => onMessageAction(msg.id, "react", { emoji: em })}
-                          className="hover:scale-125 transition text-xs"
-                        >
-                          {em}
-                        </button>
-                      ))}
+                    <div className="flex items-center border-r border-neutral-200 pr-1.5 mr-1.5 gap-1">
+                      {QUICK_EMOJIS.map((em) => {
+                        const myReaction = msg.reactions?.find((r) => r.userId === "user-me");
+                        const isSelected = myReaction?.emoji === em;
+                        return (
+                          <button
+                            key={em}
+                            id={`react-btn-${msg.id}-${em}`}
+                            onClick={() => onMessageAction(msg.id, "react", { emoji: em })}
+                            className={`hover:scale-125 transition text-xs p-0.5 rounded ${
+                              isSelected ? "bg-indigo-100 ring-1 ring-indigo-400 scale-110" : ""
+                            }`}
+                            title={isSelected ? `Remove ${em} reaction` : `React with ${em}`}
+                          >
+                            {em}
+                          </button>
+                        );
+                      })}
+                      <button
+                        id={`open-emoji-picker-btn-${msg.id}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEmojiPickerMsgId(emojiPickerMsgId === msg.id ? null : msg.id);
+                        }}
+                        className="p-0.5 hover:bg-slate-100 text-slate-500 hover:text-indigo-600 rounded transition"
+                        title="More Reactions"
+                      >
+                        <Smile className="w-3.5 h-3.5" />
+                      </button>
                     </div>
 
                     <button
@@ -589,12 +1220,107 @@ export default function ChatArea({
           })
         )}
         </AnimatePresence>
+        {/* Floating Action Button (FAB) for Quick Actions */}
+        <div className="sticky bottom-4 right-4 z-30 flex flex-col items-end gap-2 float-right clear-both my-2 pointer-events-auto">
+          <AnimatePresence>
+            {fabOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: 15, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 10, scale: 0.9 }}
+                transition={{ duration: 0.18 }}
+                className="flex flex-col items-end gap-2 mb-1"
+              >
+                {/* Quick Action: Create Poll */}
+                <button
+                  id="fab-action-poll"
+                  onClick={() => {
+                    setShowPollModal(true);
+                    setFabOpen(false);
+                  }}
+                  className="flex items-center gap-2.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 rounded-full shadow-lg text-xs font-semibold transition active:scale-95 group cursor-pointer"
+                >
+                  <span className="text-slate-700 group-hover:text-indigo-600 transition">Create Poll</span>
+                  <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition">
+                    <BarChart2 className="w-4 h-4" />
+                  </div>
+                </button>
+
+                {/* Quick Action: Voice Brief */}
+                <button
+                  id="fab-action-voice"
+                  onClick={() => {
+                    startVoiceRecording();
+                    setFabOpen(false);
+                  }}
+                  className="flex items-center gap-2.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 rounded-full shadow-lg text-xs font-semibold transition active:scale-95 group cursor-pointer"
+                >
+                  <span className="text-slate-700 group-hover:text-rose-600 transition">Voice Brief</span>
+                  <div className="w-8 h-8 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 group-hover:bg-rose-600 group-hover:text-white transition">
+                    <Mic className="w-4 h-4" />
+                  </div>
+                </button>
+
+                {/* Quick Action: Attach Media */}
+                <button
+                  id="fab-action-media"
+                  onClick={() => {
+                    handleTriggerAttachment("image");
+                    setFabOpen(false);
+                  }}
+                  className="flex items-center gap-2.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 rounded-full shadow-lg text-xs font-semibold transition active:scale-95 group cursor-pointer"
+                >
+                  <span className="text-slate-700 group-hover:text-emerald-600 transition">Attach Media</span>
+                  <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition">
+                    <Image className="w-4 h-4" />
+                  </div>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* FAB Toggle Button */}
+          <button
+            id="chat-fab-toggle-btn"
+            onClick={() => setFabOpen(!fabOpen)}
+            className={`w-11 h-11 rounded-full text-white shadow-xl flex items-center justify-center transition-all duration-200 active:scale-90 cursor-pointer ${
+              fabOpen
+                ? "bg-slate-900 rotate-45 hover:bg-slate-800 ring-2 ring-slate-400/50"
+                : "bg-indigo-600 hover:bg-indigo-700 hover:scale-105"
+            }`}
+            title={fabOpen ? "Close quick actions" : "Quick actions menu"}
+          >
+            <Plus className="w-5 h-5 transition-transform duration-200" />
+          </button>
+        </div>
+
         <div ref={messagesEndRef} />
       </div>
 
       {/* Composition Footer Area */}
       <div className="bg-white border-t border-slate-200 px-6 py-4.5 z-10 flex flex-col gap-3">
         
+        {/* Smart Replies Suggestions Row */}
+        {lastReceivedMsg && smartReplies.length > 0 && !editingMessage && (
+          <div id="smart-replies-row" className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none animate-fade-in">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold text-indigo-600 bg-indigo-50/80 px-2.5 py-1 rounded-full shrink-0 border border-indigo-100 shadow-2xs">
+              <Sparkles className="w-3 h-3 text-indigo-500 animate-pulse" />
+              <span>Smart Replies</span>
+            </div>
+            {smartReplies.map((reply, idx) => (
+              <button
+                key={idx}
+                id={`smart-reply-pill-${idx}`}
+                onClick={() => handleTapSmartReply(reply)}
+                className="shrink-0 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-indigo-600 hover:text-white border border-slate-200/80 hover:border-indigo-600 px-3 py-1 rounded-full transition-all duration-150 shadow-2xs flex items-center gap-1.5 active:scale-95 cursor-pointer"
+                title="Tap to send one-tap smart reply"
+              >
+                <span>{reply}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Reply indicator banner */}
         {replyingMessage && (
           <div className="flex items-center justify-between bg-slate-50 border-l-4 border-slate-900 p-2.5 rounded-r-lg text-xs font-semibold animate-fade-in">
@@ -612,11 +1338,40 @@ export default function ChatArea({
         {editingMessage && (
           <div className="flex items-center justify-between bg-slate-50 border-l-4 border-slate-900 p-2.5 rounded-r-lg text-xs font-semibold animate-fade-in">
             <div className="truncate">
-              <span className="block text-[10px] text-slate-600 font-bold uppercase tracking-wider">EDITING DRAFT</span>
+              <span className="block text-[10px] text-slate-600 font-bold uppercase tracking-wider">EDITING MESSAGE</span>
               <span className="text-slate-500 truncate">{editingMessage.text}</span>
             </div>
-            <button id="cancel-edit-btn" onClick={() => { setEditingMessage(null); setInputText(""); }} className="p-1 text-slate-400 hover:text-slate-600">
+            <button
+              id="cancel-edit-btn"
+              onClick={() => {
+                setEditingMessage(null);
+                const draft = chat?.id ? localStorage.getItem(`aether_chat_draft_${chat.id}`) || "" : "";
+                setInputText(draft);
+              }}
+              className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
               <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Draft auto-saved notification banner */}
+        {inputText.trim() && !editingMessage && (
+          <div id="draft-saved-indicator" className="flex items-center justify-between bg-amber-50/90 border border-amber-200/80 px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-900 animate-fade-in shadow-2xs">
+            <div className="flex items-center gap-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+              <span className="text-[11px]">Unsent draft saved for this chat</span>
+            </div>
+            <button
+              id="discard-draft-btn"
+              onClick={() => {
+                if (chat?.id) localStorage.removeItem(`aether_chat_draft_${chat.id}`);
+                setInputText("");
+              }}
+              className="text-amber-700 hover:text-amber-950 text-[10px] font-bold uppercase tracking-wide hover:underline cursor-pointer"
+              title="Discard draft message"
+            >
+              Discard Draft
             </button>
           </div>
         )}
@@ -724,6 +1479,129 @@ export default function ChatArea({
 
         </div>
       </div>
+
+      {/* Poll Creation Overlay Modal */}
+      <AnimatePresence>
+        {showPollModal && (
+          <div
+            id="poll-creation-modal-backdrop"
+            className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+            onClick={() => setShowPollModal(false)}
+          >
+            <motion.div
+              id="poll-creation-modal-card"
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/80">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                    <BarChart2 className="w-4.5 h-4.5" />
+                  </div>
+                  <div>
+                    <h3 className="font-extrabold text-slate-900 text-sm">Create a Quick Poll</h3>
+                    <p className="text-[11px] text-slate-500 font-medium">Gather feedback instantly from this chat</p>
+                  </div>
+                </div>
+                <button
+                  id="close-poll-modal-btn"
+                  onClick={() => setShowPollModal(false)}
+                  className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-200/60 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleCreatePoll} className="p-5 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Poll Question
+                  </label>
+                  <input
+                    id="poll-question-input"
+                    type="text"
+                    required
+                    placeholder="e.g. Which design spec should we approve?"
+                    value={pollQuestion}
+                    onChange={(e) => setPollQuestion(e.target.value)}
+                    className="w-full text-xs bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 font-medium text-slate-800"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Poll Options
+                  </label>
+                  <div className="space-y-2">
+                    {pollOptions.map((option, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-400 w-4 text-center">{idx + 1}.</span>
+                        <input
+                          id={`poll-option-input-${idx}`}
+                          type="text"
+                          required
+                          placeholder={`Option ${idx + 1}`}
+                          value={option}
+                          onChange={(e) => {
+                            const updated = [...pollOptions];
+                            updated[idx] = e.target.value;
+                            setPollOptions(updated);
+                          }}
+                          className="flex-1 text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-indigo-500 font-medium text-slate-800"
+                        />
+                        {pollOptions.length > 2 && (
+                          <button
+                            type="button"
+                            id={`remove-poll-option-${idx}`}
+                            onClick={() => setPollOptions(pollOptions.filter((_, i) => i !== idx))}
+                            className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {pollOptions.length < 5 && (
+                    <button
+                      type="button"
+                      id="add-poll-option-btn"
+                      onClick={() => setPollOptions([...pollOptions, ""])}
+                      className="mt-2 text-xs font-bold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add another option
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                  <button
+                    type="button"
+                    id="cancel-poll-btn"
+                    onClick={() => setShowPollModal(false)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    id="submit-poll-btn"
+                    disabled={!pollQuestion.trim() || pollOptions.map((o) => o.trim()).filter(Boolean).length < 2}
+                    className="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white shadow-md transition active:scale-95 cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" /> Launch Poll
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -748,9 +1626,16 @@ function ChatSearch({ searchQuery, onSearchQueryChange, onClose, matchCount }: C
         className="flex-1 bg-slate-50 text-xs border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none"
       />
       {searchQuery.trim() && (
-        <span className="text-[10px] bg-[#25D366]/10 text-[#25D366] px-2.5 py-1 rounded-full font-bold flex-shrink-0">
-          {matchCount} {matchCount === 1 ? "match" : "matches"}
-        </span>
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <span className="text-[10px] bg-[#25D366]/10 text-[#25D366] px-2.5 py-1 rounded-full font-bold">
+            {matchCount} {matchCount === 1 ? "match" : "matches"}
+          </span>
+          {searchQuery.trim().toLowerCase() !== "starred" && searchQuery.trim().toLowerCase() !== "star" && (
+            <span className="text-[10px] bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-md font-semibold hidden sm:inline-flex items-center gap-1">
+              Highlighted
+            </span>
+          )}
+        </div>
       )}
       <button
         id="chat-search-close"
@@ -766,37 +1651,50 @@ function ChatSearch({ searchQuery, onSearchQueryChange, onClose, matchCount }: C
   );
 }
 
-function DeliveryStatusIndicator({ status }: { status?: "sending" | "sent" | "delivered" | "read" }) {
-  const currentStatus = status || "sent";
+function DeliveryStatusIndicator({
+  status,
+  readReceiptsEnabled = true,
+}: {
+  status?: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
+  readReceiptsEnabled?: boolean;
+}) {
+  let currentStatus = status || "sent";
+  if (!readReceiptsEnabled && currentStatus === "read") {
+    currentStatus = "delivered";
+  }
+
   switch (currentStatus) {
+    case "pending":
+    case "queued":
+      return (
+        <span className="flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider shadow-2xs" title="Pending: Queued due to poor network conditions">
+          <Clock className="w-2.5 h-2.5 text-amber-400 animate-pulse" /> Pending
+        </span>
+      );
+    case "offline":
+      return (
+        <span className="flex items-center gap-1 bg-rose-500/20 text-rose-300 border border-rose-500/30 px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider shadow-2xs" title="Offline: Queued locally until internet reconnects">
+          <WifiOff className="w-2.5 h-2.5 text-rose-400" /> Offline
+        </span>
+      );
     case "sending":
       return (
-        <span className="flex items-center gap-0.5 text-slate-400" title="Sending...">
+        <span className="flex items-center gap-0.5 text-slate-400 opacity-80" title="Sending...">
           <Clock className="w-3 h-3 animate-spin" />
-        </span>
-      );
-    case "sent":
-      return (
-        <span className="flex items-center gap-0.5 text-slate-400" title="Sent">
-          <Check className="w-3.5 h-3.5" />
-        </span>
-      );
-    case "delivered":
-      return (
-        <span className="flex items-center gap-0.5 text-slate-400" title="Delivered">
-          <CheckCheck className="w-3.5 h-3.5" />
         </span>
       );
     case "read":
       return (
         <span className="flex items-center gap-0.5 text-sky-400" title="Read">
-          <CheckCheck className="w-3.5 h-3.5 font-bold" />
+          <CheckCheck className="w-3.5 h-3.5 stroke-[2.5] text-sky-400" />
         </span>
       );
+    case "sent":
+    case "delivered":
     default:
       return (
-        <span className="flex items-center gap-0.5 text-slate-400" title="Sent">
-          <Check className="w-3.5 h-3.5" />
+        <span className="flex items-center gap-0.5 text-slate-400 opacity-80" title={currentStatus === "delivered" ? "Delivered" : "Sent"}>
+          <CheckCheck className="w-3.5 h-3.5" />
         </span>
       );
   }

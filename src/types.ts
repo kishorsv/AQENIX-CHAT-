@@ -15,6 +15,7 @@ export interface User {
   isBlocked: boolean;
   avatarColor: string;
   role?: "admin" | "user";
+  readReceipts?: boolean;
 }
 
 export interface Report {
@@ -44,8 +45,8 @@ export interface Message {
   longitude?: number;
   locationName?: string;
   timestamp: string;
-  status: "sending" | "sent" | "delivered" | "read";
-  readStatus?: "sending" | "sent" | "delivered" | "read";
+  status: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
+  readStatus?: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
   starred: boolean;
   pinned: boolean;
   edited: boolean;
@@ -70,6 +71,7 @@ export interface Chat {
     text: string;
     timestamp: string;
     senderId: string;
+    status?: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
   };
   typingUsers: string[];
   inviteCode?: string;
@@ -96,9 +98,12 @@ export interface CallRecord {
   receiverId: string;
   chatName?: string;
   type: "voice" | "video";
-  status: "missed" | "completed" | "declined" | "ongoing";
+  status: "missed" | "completed" | "declined" | "ongoing" | "scheduled";
   timestamp: string;
   durationSeconds: number;
+  scheduledTime?: string;
+  title?: string;
+  reminderSent?: boolean;
 }
 
 export interface AuditLog {

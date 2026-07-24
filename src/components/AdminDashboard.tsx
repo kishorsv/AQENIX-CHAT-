@@ -107,7 +107,7 @@ export default function AdminDashboard({
           </button>
           <div>
             <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Server className="w-5 h-5 text-emerald-600 animate-pulse" /> Aether System Control Center
+              <Server className="w-5 h-5 text-emerald-600 animate-pulse" /> AYQENIX System Control Center
             </h2>
             <p className="text-xs text-slate-400 font-semibold">Real-time system health, moderation reports & user directory controls</p>
           </div>

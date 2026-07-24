@@ -842,7 +842,7 @@ export default function DesignSystemPlaybook({ onBack }: DesignSystemPlaybookPro
                 <div className="bg-[#202C33] border border-[#2A3942] rounded-3xl p-4 space-y-4 shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-[420px]">
                   {/* Top Status Bar indicator */}
                   <div className="flex justify-between text-[10px] text-slate-400 font-bold tracking-wider px-1">
-                    <span>Aether Sec</span>
+                    <span>AYQENIX Sec</span>
                     <span>08:36 AM</span>
                   </div>
 
