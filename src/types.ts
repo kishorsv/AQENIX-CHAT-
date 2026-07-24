@@ -90,6 +90,9 @@ export interface Story {
   timestamp: string;
   views: string[];
   reactions: { userId: string; emoji: string }[];
+  privacy?: "all" | "except" | "only";
+  privacyExcludedContacts?: string[];
+  privacyAllowedContacts?: string[];
 }
 
 export interface CallRecord {

@@ -129,6 +129,9 @@ interface Story {
   timestamp: string;
   views: string[]; // User IDs who viewed
   reactions: { userId: string; emoji: string }[];
+  privacy?: "all" | "except" | "only";
+  privacyExcludedContacts?: string[];
+  privacyAllowedContacts?: string[];
 }
 
 interface CallRecord {
@@ -667,7 +670,21 @@ app.use((req, res, next) => {
 
 // Authentication
 app.post("/api/auth/login", (req, res) => {
-  const { credential, type } = req.body; // supports email or phone
+  const { credential, type, password } = req.body; // supports email or phone
+  
+  if (!credential || !credential.trim()) {
+    return res.status(400).json({ success: false, error: "Please enter a valid credential identifier." });
+  }
+  if (type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(credential.trim())) {
+    return res.status(400).json({ success: false, error: "Invalid corporate email format (e.g. kishu.dev@aether.io)." });
+  }
+  if (type === "phone" && credential.trim().length < 7) {
+    return res.status(400).json({ success: false, error: "Invalid phone line identifier format." });
+  }
+  if (!password || password.length < 6) {
+    return res.status(400).json({ success: false, error: "Channel key / password must be at least 6 characters long." });
+  }
+
   // Simulated enterprise login
   const logMessage = `User login initiated via ${type}: ${credential}`;
   AUDIT_LOGS.unshift({
@@ -682,7 +699,10 @@ app.post("/api/auth/login", (req, res) => {
 
 app.post("/api/auth/mfa", (req, res) => {
   const { code } = req.body;
-  res.json({ success: true, verified: code === "123456" || true });
+  if (!code || code.trim().length !== 6 || !/^\d{6}$/.test(code.trim())) {
+    return res.status(400).json({ success: false, error: "Invalid MFA code. Please enter a 6-digit passcode (e.g., 123456)." });
+  }
+  res.json({ success: true, verified: true });
 });
 
 // Users and profile settings
@@ -762,6 +782,24 @@ app.post("/api/chats/create", (req, res) => {
 });
 
 // Messages
+app.get("/api/messages/pending-queue", (req, res) => {
+  const pending = MESSAGES.filter(
+    (m) => m.status === "pending" || m.status === "queued" || m.status === "offline"
+  ).map((m) => {
+    const chat = CHATS.find((c) => c.id === m.chatId);
+    const otherParticipantId = chat?.participants.find((p) => p !== "user-me");
+    const recipient = otherParticipantId ? USERS.find((u) => u.id === otherParticipantId) : null;
+    return {
+      ...m,
+      chatName: chat ? chat.name : "Conversation",
+      chatType: chat ? chat.type : "one-to-one",
+      recipientName: recipient ? recipient.name : chat ? chat.name : "Recipient",
+      avatarColor: chat?.avatarColor || recipient?.avatarColor || "bg-emerald-600",
+    };
+  });
+  res.json(pending);
+});
+
 app.get("/api/messages/search", (req, res) => {
   const query = ((req.query.q as string) || "").toLowerCase().trim();
   if (!query) {
@@ -781,8 +819,47 @@ app.get("/api/messages/search", (req, res) => {
 
 app.get("/api/chats/:chatId/messages", (req, res) => {
   const { chatId } = req.params;
-  const chatMessages = MESSAGES.filter(m => m.chatId === chatId);
+  const me = USERS.find((u) => u.id === "user-me");
+  const readReceipts = me ? me.readReceipts !== false : true;
+
+  if (readReceipts) {
+    MESSAGES.forEach((m) => {
+      if (m.chatId === chatId && m.senderId !== "user-me" && m.status !== "read") {
+        m.status = "read";
+        m.readStatus = "read";
+      }
+    });
+  }
+
+  const chat = CHATS.find((c) => c.id === chatId);
+  if (chat && chat.unreadCount) {
+    chat.unreadCount["user-me"] = 0;
+  }
+
+  const chatMessages = MESSAGES.filter((m) => m.chatId === chatId);
   res.json(chatMessages);
+});
+
+app.post("/api/chats/:chatId/read", (req, res) => {
+  const { chatId } = req.params;
+  const me = USERS.find((u) => u.id === "user-me");
+  const readReceipts = me ? me.readReceipts !== false : true;
+
+  if (readReceipts) {
+    MESSAGES.forEach((m) => {
+      if (m.chatId === chatId && m.senderId !== "user-me") {
+        m.status = "read";
+        m.readStatus = "read";
+      }
+    });
+  }
+
+  const chat = CHATS.find((c) => c.id === chatId);
+  if (chat && chat.unreadCount) {
+    chat.unreadCount["user-me"] = 0;
+  }
+
+  res.json({ success: true, messages: MESSAGES.filter((m) => m.chatId === chatId) });
 });
 
 app.post("/api/chats/:chatId/messages", (req, res) => {
@@ -842,6 +919,31 @@ app.post("/api/chats/:chatId/messages", (req, res) => {
 });
 
 // Flush/sync queued messages
+app.get("/api/messages/pending-queue", (req, res) => {
+  const pending = MESSAGES.filter(
+    (m) => m.status === "pending" || m.status === "queued" || m.status === "offline"
+  ).map((m) => {
+    const chat = CHATS.find((c) => c.id === m.chatId);
+    let recipientName = chat ? chat.name : "Chat";
+    let avatarColor = chat ? chat.avatarColor : "bg-emerald-600";
+    if (chat && chat.type === "one-to-one") {
+      const otherId = chat.participants.find((p) => p !== "user-me");
+      const otherUser = USERS.find((u) => u.id === otherId);
+      if (otherUser) {
+        recipientName = otherUser.name;
+        avatarColor = otherUser.avatarColor;
+      }
+    }
+    return {
+      ...m,
+      chatName: chat ? chat.name : "Chat",
+      recipientName,
+      avatarColor,
+    };
+  });
+  res.json(pending);
+});
+
 app.post("/api/messages/flush-queue", (req, res) => {
   let flushedCount = 0;
   MESSAGES.forEach((m) => {
@@ -856,6 +958,58 @@ app.post("/api/messages/flush-queue", (req, res) => {
     }
   });
   res.json({ success: true, flushedCount });
+});
+
+app.post("/api/messages/:messageId/discard", (req, res) => {
+  const { messageId } = req.params;
+  const idx = MESSAGES.findIndex((m) => m.id === messageId);
+  if (idx !== -1) {
+    const msg = MESSAGES[idx];
+    MESSAGES.splice(idx, 1);
+    const chat = CHATS.find((c) => c.id === msg.chatId);
+    if (chat) {
+      const remainingForChat = MESSAGES.filter((m) => m.chatId === msg.chatId);
+      if (remainingForChat.length > 0) {
+        const last = remainingForChat[remainingForChat.length - 1];
+        chat.lastMessage = {
+          text: last.type === "text" ? last.text : `[${last.type}] ${last.fileName || ""}`,
+          timestamp: last.timestamp,
+          senderId: last.senderId,
+          status: last.status,
+        };
+      } else {
+        delete chat.lastMessage;
+      }
+    }
+    return res.json({ success: true, messageId });
+  }
+  res.status(404).json({ error: "Message not found" });
+});
+
+app.post("/api/messages/discard-all", (req, res) => {
+  let discardedCount = 0;
+  for (let i = MESSAGES.length - 1; i >= 0; i--) {
+    const m = MESSAGES[i];
+    if (m.status === "pending" || m.status === "queued" || m.status === "offline") {
+      MESSAGES.splice(i, 1);
+      discardedCount++;
+    }
+  }
+  CHATS.forEach((chat) => {
+    const remaining = MESSAGES.filter((m) => m.chatId === chat.id);
+    if (remaining.length > 0) {
+      const last = remaining[remaining.length - 1];
+      chat.lastMessage = {
+        text: last.type === "text" ? last.text : `[${last.type}] ${last.fileName || ""}`,
+        timestamp: last.timestamp,
+        senderId: last.senderId,
+        status: last.status,
+      };
+    } else {
+      delete chat.lastMessage;
+    }
+  });
+  res.json({ success: true, discardedCount });
 });
 
 app.post("/api/messages/:messageId/sync", (req, res) => {
@@ -913,7 +1067,7 @@ app.get("/api/stories", (req, res) => {
 });
 
 app.post("/api/stories", (req, res) => {
-  const { textContent, backgroundGradient, mediaUrl, mediaType } = req.body;
+  const { textContent, backgroundGradient, mediaUrl, mediaType, privacy, privacyExcludedContacts, privacyAllowedContacts } = req.body;
   const newStory: Story = {
     id: `story-${Date.now()}`,
     userId: "user-me",
@@ -926,9 +1080,33 @@ app.post("/api/stories", (req, res) => {
     timestamp: new Date().toISOString(),
     views: [],
     reactions: [],
+    privacy: privacy || "all",
+    privacyExcludedContacts: privacyExcludedContacts || [],
+    privacyAllowedContacts: privacyAllowedContacts || [],
   };
   STORIES.unshift(newStory);
   res.json(newStory);
+});
+
+app.post("/api/stories/:storyId/reaction", (req, res) => {
+  const { storyId } = req.params;
+  const { emoji, userId } = req.body;
+  const targetUserId = userId || "user-me";
+  const story = STORIES.find((s) => s.id === storyId);
+
+  if (story) {
+    if (!story.reactions) story.reactions = [];
+    const existingIndex = story.reactions.findIndex(
+      (r) => r.userId === targetUserId && r.emoji === emoji
+    );
+    if (existingIndex >= 0) {
+      story.reactions.splice(existingIndex, 1);
+    } else {
+      story.reactions.push({ userId: targetUserId, emoji });
+    }
+    return res.json({ success: true, story, stories: STORIES });
+  }
+  res.status(404).json({ error: "Story not found" });
 });
 
 // Call execution
@@ -1245,10 +1423,19 @@ app.post("/api/ai/assistant", async (req, res) => {
 // HELPER: SIMULATED CHAT INTERACTION (AUTOMATION)
 // -----------------------------------------------------------------------------
 function triggerSimulatedRespondent(chatId: string, userMsg: Message) {
+  const me = USERS.find((u) => u.id === "user-me");
+  const meReadReceipts = !me || me.readReceipts !== false;
+
   // If it's the Gemini AI Chat
   if (chatId === "chat-gemini") {
     // Schedule a true Gemini assistant response
     setTimeout(async () => {
+      // Mark user message as read
+      if (meReadReceipts) {
+        userMsg.status = "read";
+        userMsg.readStatus = "read";
+      }
+
       // Update chat typing indicator on the server
       const chat = CHATS.find(c => c.id === chatId);
       if (chat) chat.typingUsers = ["user-gemini"];
@@ -1332,6 +1519,17 @@ function triggerSimulatedRespondent(chatId: string, userMsg: Message) {
   setTimeout(() => {
     const chat = CHATS.find(c => c.id === chatId);
     if (chat) chat.typingUsers = [senderId];
+
+    // Mark user message as read when recipient opens/types
+    const recipient = USERS.find((u) => u.id === senderId);
+    const recipientReadReceipts = !recipient || recipient.readReceipts !== false;
+    if (meReadReceipts && recipientReadReceipts) {
+      userMsg.status = "read";
+      userMsg.readStatus = "read";
+      if (chat && chat.lastMessage?.timestamp === userMsg.timestamp) {
+        chat.lastMessage.status = "read";
+      }
+    }
 
     setTimeout(async () => {
       let replyText = "Understood. Let me sync with the engineering team.";

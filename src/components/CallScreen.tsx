@@ -152,12 +152,17 @@ export default function CallScreen({
   const [liveCaptions, setLiveCaptions] = useState<string[]>([]);
   const [showStatsModal, setShowStatsModal] = useState(false);
 
-  // Call Recording State (MediaRecorder API)
+  // Call Recording State (MediaRecorder API & Encrypted Storage Upload)
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
   const [showEndingModal, setShowEndingModal] = useState(false);
+
+  // Simulated Encrypted Storage Upload State upon Call Termination
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStatus, setUploadStatus] = useState<"encrypting" | "uploading" | "completed">("encrypting");
+  const [encryptedFileHash, setEncryptedFileHash] = useState<string>("");
 
   // Call Scheduling State & Timed Reminder Notifications
   const [showScheduleModal, setShowScheduleModal] = useState(false);
@@ -434,6 +439,36 @@ export default function CallScreen({
     }
     return () => clearInterval(timer);
   }, [isRecording]);
+
+  // Simulated AES-256 Encrypted Cloud Storage Upload sequence upon call termination
+  useEffect(() => {
+    if (showEndingModal) {
+      setUploadProgress(0);
+      setUploadStatus("encrypting");
+      const randomHash = Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+      setEncryptedFileHash(`0x${randomHash}a9f`);
+
+      const step1 = setTimeout(() => {
+        setUploadProgress(40);
+        setUploadStatus("uploading");
+      }, 700);
+
+      const step2 = setTimeout(() => {
+        setUploadProgress(85);
+      }, 1500);
+
+      const step3 = setTimeout(() => {
+        setUploadProgress(100);
+        setUploadStatus("completed");
+      }, 2200);
+
+      return () => {
+        clearTimeout(step1);
+        clearTimeout(step2);
+        clearTimeout(step3);
+      };
+    }
+  }, [showEndingModal]);
 
   // Web Audio API Noise Suppression DSP initialization & real-time AnalyserNode monitoring
   useEffect(() => {
@@ -879,6 +914,17 @@ export default function CallScreen({
         
         {/* Call recipient video or card */}
         <div className="flex-1 rounded-2xl bg-slate-900 border border-slate-800 relative overflow-hidden flex flex-col items-center justify-center p-6 min-h-[300px]">
+          {/* Recording Overlay Indicator Visible To All Participants */}
+          {isRecording && (
+            <div
+              id="call-recording-live-indicator"
+              className="absolute top-4 left-4 z-30 bg-rose-950/90 border border-rose-500/80 text-rose-300 text-xs px-3 py-1.5 rounded-full flex items-center gap-2 font-bold font-mono shadow-2xl animate-pulse"
+            >
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
+              <span>RECORDING IN PROGRESS ({formatDuration(recordingSeconds)})</span>
+            </div>
+          )}
+
           {isVideoOn && callType === "video" ? (
             <div className="absolute inset-0 bg-slate-900 flex items-center justify-center">
               {/* Simulated camera grid */}
@@ -1544,7 +1590,52 @@ export default function CallScreen({
               {/* Historical Telemetry Graph */}
               <TelemetryTrendGraph history={netMetricsHistory} />
 
-              {/* Recorded Audio Audio Player if available */}
+              {/* Simulated Encrypted File Upload to Storage Progress Box */}
+              <div id="call-encrypted-upload-box" className="bg-slate-950 p-4 rounded-xl border border-indigo-500/40 space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-indigo-400" />
+                    <span className="text-xs font-bold text-slate-200">Encrypted Cloud Storage Upload</span>
+                  </div>
+                  <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded uppercase ${
+                    uploadStatus === "completed"
+                      ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                      : "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 animate-pulse"
+                  }`}>
+                    {uploadStatus === "completed" ? "VAULT SAVED" : uploadStatus === "encrypting" ? "ENCRYPTING..." : "UPLOADING..."}
+                  </span>
+                </div>
+
+                <div className="space-y-1.5 font-mono text-[11px]">
+                  <div className="flex justify-between text-slate-400">
+                    <span>Algorithm: <strong className="text-indigo-300">AES-256-GCM</strong></span>
+                    <span className="text-slate-200 font-bold">{uploadProgress}%</span>
+                  </div>
+
+                  {/* Progress bar */}
+                  <div className="h-2 w-full bg-slate-850 rounded-full overflow-hidden border border-slate-800">
+                    <div
+                      className="h-full bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 transition-all duration-300"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+
+                  <div className="text-[10px] text-slate-400 pt-1 flex items-center justify-between">
+                    <span>
+                      {uploadStatus === "encrypting" && "🔒 Ciphering call payload chunks locally..."}
+                      {uploadStatus === "uploading" && "☁️ Uploading encrypted WebM blob to cloud storage..."}
+                      {uploadStatus === "completed" && "✅ Encrypted upload verified in AYQENIX Cloud Vault"}
+                    </span>
+                    {uploadStatus === "completed" && (
+                      <span className="text-emerald-400 font-bold truncate max-w-[120px]" title={encryptedFileHash}>
+                        {encryptedFileHash}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Recorded Audio Player if available */}
               {recordedAudioUrl && (
                 <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2">
                   <div className="flex items-center justify-between">
