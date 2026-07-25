@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { X, Send, Eye, Heart, Plus, Sparkles, MessageCircle, Smile, Search, Timer, Clock, Shield, ShieldCheck, CheckCircle2, Lock, Globe, UserX, UserCheck, ChevronDown, Check, Users } from "lucide-react";
+import { X, Send, Eye, Heart, Plus, Sparkles, MessageCircle, Smile, Search, Timer, Clock, Shield, ShieldCheck, CheckCircle2, Lock, Globe, UserX, UserCheck, ChevronDown, Check, Users, Pause, Play } from "lucide-react";
 import { Story, User } from "../types";
 
 export const PREDEFINED_EMOJIS = ["❤️", "🔥", "😂", "😮", "👏", "🎉", "👍", "💯"];
@@ -986,6 +986,85 @@ export default function StatusViewer({
               ) : activeStory ? (
                 <>
                   <div className="flex-1 flex items-center justify-center mt-4 relative">
+                    {/* CIRCULAR COUNTDOWN PROGRESS BAR OVERLAY */}
+                    <div
+                      id="status-circular-countdown-overlay"
+                      onMouseEnter={() => setIsInteracting(true)}
+                      onMouseLeave={() => setIsInteracting(false)}
+                      onClick={() => setIsInteracting(!isInteracting)}
+                      className="absolute top-3 right-3 z-30 cursor-pointer group"
+                      title={
+                        isInteracting || showReactionDetails || showReactionTray || showGlobalPrivacySettings || showPrivacyInfoModal || isSearchFocused || searchQuery.trim().length > 0
+                          ? "Timer Paused (Click to resume story)"
+                          : `Auto-dismisses in ${remainingSeconds}s (Hover/Click to pause)`
+                      }
+                    >
+                      <div className={`relative w-12 h-12 rounded-full p-0.5 flex items-center justify-center backdrop-blur-xl border transition-all duration-300 shadow-2xl ${
+                        isInteracting || showReactionDetails || showReactionTray || showGlobalPrivacySettings || showPrivacyInfoModal || isSearchFocused || searchQuery.trim().length > 0
+                          ? "bg-amber-950/80 border-amber-500/60 ring-2 ring-amber-500/30 scale-105"
+                          : "bg-slate-950/80 border-slate-700/80 hover:border-emerald-500/60 hover:scale-105"
+                      }`}>
+                        {/* SVG Progress Ring */}
+                        <svg className="w-full h-full transform -rotate-90" viewBox="0 0 52 52">
+                          <defs>
+                            <linearGradient id="ring-emerald-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#34d399" />
+                              <stop offset="100%" stopColor="#059669" />
+                            </linearGradient>
+                            <linearGradient id="ring-amber-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                              <stop offset="0%" stopColor="#fbbf24" />
+                              <stop offset="100%" stopColor="#d97706" />
+                            </linearGradient>
+                          </defs>
+                          {/* Outer Track Ring */}
+                          <circle
+                            cx="26"
+                            cy="26"
+                            r="20"
+                            stroke="rgba(255, 255, 255, 0.15)"
+                            strokeWidth="3.5"
+                            fill="transparent"
+                          />
+                          {/* Animated Countdown Progress Ring */}
+                          <circle
+                            cx="26"
+                            cy="26"
+                            r="20"
+                            stroke={
+                              isInteracting || showReactionDetails || showReactionTray || showGlobalPrivacySettings || showPrivacyInfoModal || isSearchFocused || searchQuery.trim().length > 0
+                                ? "url(#ring-amber-grad)"
+                                : "url(#ring-emerald-grad)"
+                            }
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            fill="transparent"
+                            strokeDasharray="125.66"
+                            strokeDashoffset={125.66 * (1 - remainingPercent / 100)}
+                            className="transition-all duration-100 ease-linear"
+                          />
+                        </svg>
+
+                        {/* Centered Dynamic Timer Label */}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                          {isInteracting || showReactionDetails || showReactionTray || showGlobalPrivacySettings || showPrivacyInfoModal || isSearchFocused || searchQuery.trim().length > 0 ? (
+                            <div className="flex flex-col items-center leading-none">
+                              <Pause className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+                              <span className="text-[7px] font-extrabold text-amber-200 uppercase tracking-tighter mt-0.5">Hold</span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center leading-none">
+                              <span className="text-[11px] font-mono font-black text-white drop-shadow">
+                                {remainingSeconds}
+                              </span>
+                              <span className="text-[7px] font-sans font-bold text-emerald-400 uppercase tracking-tighter">
+                                sec
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
                     {activeStory.mediaType === "text" ? (
                       <div className={`w-full aspect-[4/5] md:h-[380px] rounded-2xl bg-gradient-to-tr ${activeStory.backgroundGradient} p-8 flex items-center justify-center text-center shadow-lg relative overflow-hidden`}>
                         <p className="text-white font-extrabold text-xl md:text-2xl leading-relaxed whitespace-pre-line drop-shadow-md z-10">

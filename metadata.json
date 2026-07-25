@@ -1,6 +1,6 @@
 {
   "name": "AYQENIX Chat AI",
-  "description": "Enterprise-grade internet-based global communication system featuring real-time messaging, internet voice and video calling, network adaptive connection management, media sharing, and AI assistant.",
+  "description": "WhatsApp Web messaging application featuring real-time chats, status stories with reaction tray and privacy settings, voice and video calling, audio messages, media attachments, and AI assistant.",
   "requestFramePermissions": ["camera", "microphone", "geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
