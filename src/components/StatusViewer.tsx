@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { X, Send, Eye, Heart, Plus, Sparkles, MessageCircle, Smile, Search, Timer, Clock, Shield, ShieldCheck, CheckCircle2, Lock, Globe, UserX, UserCheck, ChevronDown, Check, Users, Pause, Play } from "lucide-react";
+import { X, Send, Eye, Heart, Plus, Sparkles, MessageCircle, Smile, Search, Timer, Clock, Shield, ShieldCheck, CheckCircle2, Lock, Globe, UserX, UserCheck, ChevronDown, Check, Users, Pause, Play, Pin, Star } from "lucide-react";
 import { Story, User } from "../types";
 
 export const PREDEFINED_EMOJIS = ["❤️", "🔥", "😂", "😮", "👏", "🎉", "👍", "💯"];
@@ -51,6 +51,31 @@ export default function StatusViewer({
   const [privacyContactSearch, setPrivacyContactSearch] = useState("");
   const [privacySavedNotice, setPrivacySavedNotice] = useState<string | null>(null);
 
+  // Pinned stories state initialized from localStorage
+  const [pinnedStoryIds, setPinnedStoryIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem("whatsapp_pinned_stories");
+      return saved ? JSON.parse(saved) : ["story-1"];
+    } catch {
+      return ["story-1"];
+    }
+  });
+
+  const [showPinnedDrawer, setShowPinnedDrawer] = useState(false);
+
+  const togglePinStory = (storyId: string) => {
+    setPinnedStoryIds((prev) => {
+      const isPinned = prev.includes(storyId);
+      const next = isPinned ? prev.filter((id) => id !== storyId) : [...prev, storyId];
+      try {
+        localStorage.setItem("whatsapp_pinned_stories", JSON.stringify(next));
+      } catch (err) {
+        console.error("Failed to save pinned stories:", err);
+      }
+      return next;
+    });
+  };
+
   // Search filter state
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
@@ -67,13 +92,22 @@ export default function StatusViewer({
   };
 
   // Filter stories by contact name or status text
-  const filteredStories = stories.filter((story) => {
+  const rawFilteredStories = stories.filter((story) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
     const userName = getUserName(story.userId);
     const authorNameMatch = (story.name && story.name.toLowerCase().includes(q)) || userName.toLowerCase().includes(q);
     const statusTextMatch = story.textContent ? story.textContent.toLowerCase().includes(q) : false;
     return authorNameMatch || statusTextMatch;
+  });
+
+  // Pinned favorite status stories sorted to the top of the viewer list for quick access
+  const filteredStories = [...rawFilteredStories].sort((a, b) => {
+    const aPinned = pinnedStoryIds.includes(a.id);
+    const bPinned = pinnedStoryIds.includes(b.id);
+    if (aPinned && !bPinned) return -1;
+    if (!aPinned && bPinned) return 1;
+    return 0;
   });
 
   const activeStoryIndexSafe = Math.min(activeStoryIndex, Math.max(0, filteredStories.length - 1));
@@ -438,23 +472,32 @@ export default function StatusViewer({
             {/* Header progress tracking bars and remaining duration */}
             <div className="absolute top-2.5 left-3 right-3 z-20 space-y-1">
               <div className="flex gap-1">
-                {filteredStories.map((s, idx) => (
-                  <div key={s.id} className="h-1 flex-1 bg-white/20 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full transition-all duration-100 ease-linear ${
-                        idx === activeStoryIndexSafe ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" : "bg-white"
-                      }`}
-                      style={{
-                        width:
-                          idx < activeStoryIndexSafe
-                            ? "100%"
-                            : idx === activeStoryIndexSafe
-                            ? `${progress}%`
-                            : "0%",
-                      }}
-                    />
-                  </div>
-                ))}
+                {filteredStories.map((s, idx) => {
+                  const isStoryPinned = pinnedStoryIds.includes(s.id);
+                  return (
+                    <div key={s.id} className="h-1 flex-1 bg-white/20 rounded-full overflow-hidden relative">
+                      <div
+                        className={`h-full transition-all duration-100 ease-linear ${
+                          idx === activeStoryIndexSafe
+                            ? isStoryPinned
+                              ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.9)]"
+                              : "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]"
+                            : isStoryPinned
+                            ? "bg-amber-300/80"
+                            : "bg-white"
+                        }`}
+                        style={{
+                          width:
+                            idx < activeStoryIndexSafe
+                              ? "100%"
+                              : idx === activeStoryIndexSafe
+                              ? `${progress}%`
+                              : "0%",
+                        }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Remaining Duration Indicator Bar & Timer Badge */}
@@ -536,6 +579,24 @@ export default function StatusViewer({
                               </>
                             )}
                           </button>
+
+                          {/* Pin / Unpin Favorite Status Button */}
+                          <button
+                            id={`pin-toggle-btn-${activeStory.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              togglePinStory(activeStory.id);
+                            }}
+                            className={`inline-flex items-center gap-1 text-[9px] font-extrabold px-2 py-0.5 rounded border transition cursor-pointer shadow-2xs ${
+                              pinnedStoryIds.includes(activeStory.id)
+                                ? "bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300 font-black shadow-amber-500/20"
+                                : "bg-white/10 text-amber-200 border-amber-400/40 hover:bg-amber-500/20 hover:text-amber-100"
+                            }`}
+                            title={pinnedStoryIds.includes(activeStory.id) ? "Unpin status story" : "Pin status story to top of list for quick access"}
+                          >
+                            <Pin className={`w-2.5 h-2.5 ${pinnedStoryIds.includes(activeStory.id) ? "fill-slate-950" : "fill-amber-300"}`} />
+                            <span>{pinnedStoryIds.includes(activeStory.id) ? "Pinned" : "Pin Story"}</span>
+                          </button>
                         </div>
                       </div>
                     </>
@@ -544,6 +605,28 @@ export default function StatusViewer({
 
                 {/* Search Bar Input & Header Actions */}
                 <div className="flex items-center gap-1.5 shrink-0">
+                  {/* Pinned Quick Access Drawer Button */}
+                  <button
+                    id="toggle-pinned-drawer-btn"
+                    onClick={() => {
+                      setShowPinnedDrawer(!showPinnedDrawer);
+                      setShowGlobalPrivacySettings(false);
+                      setShowPrivacyInfoModal(false);
+                      setShowReactionTray(false);
+                      setShowReactionDetails(false);
+                    }}
+                    className={`p-1.5 sm:px-2.5 sm:py-1 rounded-full transition text-xs flex items-center gap-1 font-bold cursor-pointer border ${
+                      showPinnedDrawer
+                        ? "bg-amber-400 text-slate-950 border-amber-300 font-extrabold shadow-lg ring-2 ring-amber-400/40"
+                        : pinnedStoryIds.length > 0
+                        ? "bg-amber-500/20 text-amber-300 border-amber-500/30 hover:bg-amber-500/30"
+                        : "bg-white/10 text-slate-200 border-white/10 hover:bg-white/20"
+                    }`}
+                    title="Quick access pinned favorite status stories"
+                  >
+                    <Pin className={`w-3.5 h-3.5 shrink-0 ${pinnedStoryIds.length > 0 ? "text-amber-400 fill-amber-400/80" : "text-slate-300"}`} />
+                    <span className="hidden sm:inline">Pinned ({pinnedStoryIds.length})</span>
+                  </button>
                   <div className="relative flex items-center">
                     <div className={`relative flex items-center bg-black/50 border ${isSearchFocused ? "border-emerald-400 ring-2 ring-emerald-500/30" : "border-white/20"} rounded-full transition-all duration-200 text-xs px-2.5 py-1 backdrop-blur-md`}>
                       <Search className="w-3.5 h-3.5 text-white/70 mr-1.5 shrink-0" />
@@ -624,6 +707,113 @@ export default function StatusViewer({
                   </button>
                 </div>
               </div>
+
+              {/* Interactive Pinned Stories Drawer Overlay */}
+              {showPinnedDrawer && (
+                <div
+                  id="pinned-stories-drawer"
+                  onMouseEnter={() => setIsInteracting(true)}
+                  onMouseLeave={() => setIsInteracting(false)}
+                  className="absolute inset-x-3 top-20 z-50 bg-slate-950/95 border border-amber-500/40 text-white rounded-2xl p-4 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200 space-y-3.5 max-h-[75vh] overflow-y-auto"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <div className="flex items-center gap-2">
+                      <div className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                        <Pin className="w-4 h-4 fill-amber-400" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                          <span>Pinned Favorite Status Updates</span>
+                          <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono font-semibold">
+                            {pinnedStoryIds.length} Pinned
+                          </span>
+                        </h4>
+                        <p className="text-[10px] text-slate-400">Pinned updates appear first at the top of your viewer queue for quick access</p>
+                      </div>
+                    </div>
+                    <button
+                      id="close-pinned-drawer-btn"
+                      onClick={() => setShowPinnedDrawer(false)}
+                      className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition cursor-pointer"
+                      title="Close Pinned Stories Drawer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {pinnedStoryIds.length === 0 ? (
+                    <div className="p-6 text-center space-y-2.5 bg-slate-900/60 rounded-xl border border-slate-800">
+                      <div className="w-10 h-10 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto text-amber-400">
+                        <Pin className="w-5 h-5" />
+                      </div>
+                      <p className="text-xs font-bold text-slate-200">No pinned favorite stories yet</p>
+                      <p className="text-[11px] text-slate-400 max-w-xs mx-auto leading-relaxed">
+                        Tap the <span className="text-amber-300 font-bold">&ldquo;Pin Story&rdquo;</span> button on any active status update to pin it to the top of your queue for instant access.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                      {stories
+                        .filter((s) => pinnedStoryIds.includes(s.id))
+                        .map((pStory) => {
+                          const targetIdx = filteredStories.findIndex((fs) => fs.id === pStory.id);
+                          const isCurrent = activeStory?.id === pStory.id;
+
+                          return (
+                            <div
+                              key={pStory.id}
+                              id={`pinned-story-item-${pStory.id}`}
+                              onClick={() => {
+                                if (targetIdx !== -1) {
+                                  setActiveStoryIndex(targetIdx);
+                                  setProgress(0);
+                                  setShowPinnedDrawer(false);
+                                }
+                              }}
+                              className={`flex items-center justify-between p-2.5 rounded-xl border transition cursor-pointer ${
+                                isCurrent
+                                  ? "bg-amber-500/20 border-amber-500/50 text-white ring-1 ring-amber-400/40"
+                                  : "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-200"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-inner ${pStory.avatarColor || "bg-indigo-600"}`}>
+                                  {pStory.name.slice(0, 2).toUpperCase()}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-bold text-xs truncate text-white">{pStory.name}</span>
+                                    <Pin className="w-3 h-3 text-amber-400 fill-amber-400 shrink-0" />
+                                  </div>
+                                  <span className="text-[10px] text-slate-400 truncate block">
+                                    {pStory.textContent || (pStory.mediaType === "image" ? "📷 Photo Status Update" : "Status Update")}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  id={`unpin-btn-${pStory.id}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    togglePinStory(pStory.id);
+                                  }}
+                                  className="p-1 text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 rounded-lg transition cursor-pointer"
+                                  title="Unpin status story"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                                <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono">
+                                  {targetIdx !== -1 ? `#${targetIdx + 1} in Top Queue` : "Pinned"}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Interactive Privacy Settings Manager Overlay */}
               {showGlobalPrivacySettings && (

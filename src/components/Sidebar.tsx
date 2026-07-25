@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { MessageSquare, Phone, Activity, Settings, Search, PlusCircle, UserPlus, Star, Shield, HelpCircle, Heart, CheckCircle2, ChevronRight, Eye, Palette, X, MessageCircle, Globe, Wifi, WifiOff, Clock, ShieldCheck, Zap, Sliders, Calendar, CheckCheck, Trash2, RotateCw } from "lucide-react";
+import { MessageSquare, Phone, Activity, Settings, Search, PlusCircle, UserPlus, Star, Shield, HelpCircle, Heart, CheckCircle2, ChevronRight, Eye, Palette, X, MessageCircle, Globe, Wifi, WifiOff, Clock, ShieldCheck, Zap, Sliders, Calendar, CheckCheck, Trash2, RotateCw, Pin } from "lucide-react";
 import { Chat, User, Story, CallRecord } from "../types";
 
 interface SidebarProps {
@@ -691,26 +691,53 @@ export default function Sidebar({
             </div>
 
             <div className="space-y-3">
-              {stories.map((story) => (
-                <div
-                  key={story.id}
-                  id={`story-item-${story.id}`}
-                  onClick={onOpenStoryViewer}
-                  className="flex items-center gap-3 p-2 hover:bg-neutral-50 rounded-xl cursor-pointer transition border border-transparent hover:border-neutral-100"
-                >
-                  <div className="relative p-[2px] rounded-full ring-2 ring-emerald-400">
-                    <div className={`w-10 h-10 rounded-full ${story.avatarColor} flex items-center justify-center text-white text-xs font-bold shadow-inner`}>
-                      {story.name.slice(0, 2).toUpperCase()}
+              {(() => {
+                const savedPinned = (() => {
+                  try {
+                    const saved = localStorage.getItem("whatsapp_pinned_stories");
+                    return saved ? (JSON.parse(saved) as string[]) : ["story-1"];
+                  } catch {
+                    return ["story-1"];
+                  }
+                })();
+
+                const sortedStories = [...stories].sort((a, b) => {
+                  const aPinned = savedPinned.includes(a.id);
+                  const bPinned = savedPinned.includes(b.id);
+                  if (aPinned && !bPinned) return -1;
+                  if (!aPinned && bPinned) return 1;
+                  return 0;
+                });
+
+                return sortedStories.map((story) => {
+                  const isPinned = savedPinned.includes(story.id);
+                  return (
+                    <div
+                      key={story.id}
+                      id={`story-item-${story.id}`}
+                      onClick={onOpenStoryViewer}
+                      className="flex items-center gap-3 p-2 hover:bg-neutral-50 rounded-xl cursor-pointer transition border border-transparent hover:border-neutral-100"
+                    >
+                      <div className={`relative p-[2px] rounded-full ring-2 ${isPinned ? "ring-amber-400" : "ring-emerald-400"}`}>
+                        <div className={`w-10 h-10 rounded-full ${story.avatarColor} flex items-center justify-center text-white text-xs font-bold shadow-inner`}>
+                          {story.name.slice(0, 2).toUpperCase()}
+                        </div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-bold text-neutral-800 flex items-center gap-1 truncate">
+                            <span>{story.name}</span>
+                            {isPinned && <Pin className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />}
+                          </h4>
+                        </div>
+                        <span className="text-[10px] text-neutral-400">
+                          {new Date(story.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-bold text-neutral-800">{story.name}</h4>
-                    <span className="text-[10px] text-neutral-400">
-                      {new Date(story.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </div>
-                </div>
-              ))}
+                  );
+                });
+              })()}
             </div>
           </div>
         )}
