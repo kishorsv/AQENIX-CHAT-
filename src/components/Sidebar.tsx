@@ -1,6 +1,101 @@
 import React, { useState, useEffect } from "react";
-import { MessageSquare, Phone, Activity, Settings, Search, PlusCircle, UserPlus, Star, Shield, HelpCircle, Heart, CheckCircle2, ChevronRight, Eye, Palette, X, MessageCircle, Globe, Wifi, WifiOff, Clock, ShieldCheck, Zap, Sliders, Calendar, CheckCheck, Trash2, RotateCw, Pin } from "lucide-react";
+import { MessageSquare, Phone, Activity, Settings, Search, PlusCircle, UserPlus, Star, Shield, HelpCircle, Heart, CheckCircle2, ChevronRight, Eye, Palette, X, MessageCircle, Globe, Wifi, WifiOff, Clock, ShieldCheck, Zap, Sliders, Calendar, Check, CheckCheck, Trash2, RotateCw, Pin } from "lucide-react";
 import { Chat, User, Story, CallRecord } from "../types";
+
+export interface ChatBgPreset {
+  id: string;
+  name: string;
+  type: "solid" | "gradient";
+  value: string;
+  previewBg: string;
+}
+
+export const CHAT_BG_PRESETS: ChatBgPreset[] = [
+  {
+    id: "solid-slate",
+    name: "Classic Slate",
+    type: "solid",
+    value: "#f8fafc",
+    previewBg: "bg-slate-100",
+  },
+  {
+    id: "solid-midnight",
+    name: "Midnight Slate",
+    type: "solid",
+    value: "#0b0f17",
+    previewBg: "bg-[#0b0f17]",
+  },
+  {
+    id: "solid-emerald",
+    name: "Emerald Oasis",
+    type: "solid",
+    value: "#04120f",
+    previewBg: "bg-[#04120f]",
+  },
+  {
+    id: "solid-indigo",
+    name: "Deep Indigo",
+    type: "solid",
+    value: "#090914",
+    previewBg: "bg-[#090914]",
+  },
+  {
+    id: "solid-sand",
+    name: "Warm Cream",
+    type: "solid",
+    value: "#fef3c7",
+    previewBg: "bg-amber-100",
+  },
+  {
+    id: "solid-rose",
+    name: "Soft Rose",
+    type: "solid",
+    value: "#fff1f2",
+    previewBg: "bg-rose-100",
+  },
+  {
+    id: "grad-aurora",
+    name: "Aurora Glow",
+    type: "gradient",
+    value: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #311b92 100%)",
+    previewBg: "bg-gradient-to-br from-slate-900 via-indigo-950 to-indigo-900",
+  },
+  {
+    id: "grad-cyber",
+    name: "Cyber Mesh",
+    type: "gradient",
+    value: "linear-gradient(135deg, #060b18 0%, #00223e 50%, #1d2671 100%)",
+    previewBg: "bg-gradient-to-br from-slate-950 via-blue-950 to-indigo-900",
+  },
+  {
+    id: "grad-emerald",
+    name: "Emerald Matrix",
+    type: "gradient",
+    value: "linear-gradient(135deg, #022c22 0%, #064e3b 50%, #0f766e 100%)",
+    previewBg: "bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-800",
+  },
+  {
+    id: "grad-twilight",
+    name: "Sunset Twilight",
+    type: "gradient",
+    value: "linear-gradient(135deg, #1f1c2c 0%, #928dab 100%)",
+    previewBg: "bg-gradient-to-br from-slate-900 via-purple-900 to-slate-400",
+  },
+  {
+    id: "grad-nebula",
+    name: "Cosmic Nebula",
+    type: "gradient",
+    value: "linear-gradient(135deg, #200122 0%, #6f0000 100%)",
+    previewBg: "bg-gradient-to-br from-purple-950 to-red-900",
+  },
+  {
+    id: "grad-pearl",
+    name: "Soft Pearl",
+    type: "gradient",
+    value: "linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%)",
+    previewBg: "bg-gradient-to-br from-slate-100 to-slate-300",
+  },
+];
 
 interface SidebarProps {
   chats: Chat[];
@@ -213,6 +308,47 @@ export default function Sidebar({
   const [profileReadReceipts, setProfileReadReceipts] = useState(me?.readReceipts !== false);
   const [wallpaper, setWallpaper] = useState("bg-slate-100");
   const [highContrast, setHighContrast] = useState(false);
+
+  // Custom Chat Window Background CSS Variable state
+  const [selectedChatBgId, setSelectedChatBgId] = useState<string>(() => {
+    try {
+      return localStorage.getItem("aether_chat_bg_preset_id") || "solid-slate";
+    } catch {
+      return "solid-slate";
+    }
+  });
+
+  const [chatBgValue, setChatBgValue] = useState<string>(() => {
+    try {
+      return localStorage.getItem("aether_chat_window_bg_css_var") || "#f8fafc";
+    } catch {
+      return "#f8fafc";
+    }
+  });
+
+  const [chatBgFilter, setChatBgFilter] = useState<"all" | "solid" | "gradient">("all");
+
+  // Sync CSS Variable on document element whenever chatBgValue changes
+  useEffect(() => {
+    if (chatBgValue) {
+      document.documentElement.style.setProperty("--chat-window-bg", chatBgValue);
+      try {
+        localStorage.setItem("aether_chat_window_bg_css_var", chatBgValue);
+      } catch (e) {
+        console.error("Failed to save chat bg css var:", e);
+      }
+    }
+  }, [chatBgValue]);
+
+  const handleSelectChatBgPreset = (preset: ChatBgPreset) => {
+    setSelectedChatBgId(preset.id);
+    setChatBgValue(preset.value);
+    try {
+      localStorage.setItem("aether_chat_bg_preset_id", preset.id);
+    } catch (e) {
+      console.error("Failed to save chat bg preset id:", e);
+    }
+  };
 
   React.useEffect(() => {
     if (me) {
@@ -655,6 +791,14 @@ export default function Sidebar({
                                   <span className="text-[9px] bg-rose-100 text-rose-900 border border-rose-300 px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider shrink-0 flex items-center gap-1 shadow-2xs">
                                     <WifiOff className="w-2.5 h-2.5 text-rose-600" /> Offline
                                   </span>
+                                ) : chat.lastMessage?.senderId === "user-me" ? (
+                                  chat.lastMessage?.status === "read" || (chat.lastMessage as any)?.readStatus === "read" ? (
+                                    <CheckCheck className="w-3.5 h-3.5 text-blue-500 shrink-0 stroke-[2.5]" title="Read by recipient" />
+                                  ) : chat.lastMessage?.status === "delivered" ? (
+                                    <CheckCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" title="Delivered" />
+                                  ) : (
+                                    <Check className="w-3.5 h-3.5 text-slate-400 shrink-0" title="Sent" />
+                                  )
                                 ) : null}
                                 <span className="truncate">{chat.lastMessage?.text || "Start secure chat lines..."}</span>
                               </p>
@@ -844,19 +988,111 @@ export default function Sidebar({
                 </div>
               </div>
 
-              {/* Wallpaper customize */}
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 block">Theme Wallpaper</label>
-                <div className="grid grid-cols-4 gap-2">
-                  {["bg-slate-100", "bg-emerald-50/50", "bg-rose-50/50", "bg-amber-50/50"].map((bg) => (
+              {/* Custom Chat Window Background Panel (CSS Variable) */}
+              <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block flex items-center gap-1.5">
+                      <Palette className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Chat Window Background</span>
+                    </label>
+                    <span className="text-[9px] text-slate-500">
+                      Choose preset gradient or solid color applied via <code className="bg-slate-200/80 px-1 py-0.2 rounded font-mono text-[9px] text-slate-800">--chat-window-bg</code>
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-extrabold font-mono px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
+                    CSS Var Active
+                  </span>
+                </div>
+
+                {/* Filter Tabs: All, Solid, Gradient */}
+                <div className="flex items-center gap-1 text-[10px] font-bold bg-slate-100 p-1 rounded-lg">
+                  {(["all", "solid", "gradient"] as const).map((type) => (
                     <button
+                      key={type}
                       type="button"
-                      key={bg}
-                      id={`wallpaper-selector-${bg.replace(/\//g, "-")}`}
-                      onClick={() => setWallpaper(bg)}
-                      className={`h-8 rounded border-2 ${bg} ${wallpaper === bg ? "border-slate-900" : "border-slate-200"}`}
-                    />
+                      id={`chat-bg-tab-${type}`}
+                      onClick={() => setChatBgFilter(type)}
+                      className={`flex-1 py-1 rounded-md capitalize transition cursor-pointer text-center ${
+                        chatBgFilter === type
+                          ? "bg-white text-slate-900 shadow-2xs font-extrabold"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {type === "all" ? "All" : type === "solid" ? "Solids" : "Gradients"}
+                    </button>
                   ))}
+                </div>
+
+                {/* Grid of presets */}
+                <div className="grid grid-cols-3 gap-2 pt-0.5 max-h-56 overflow-y-auto pr-0.5">
+                  {CHAT_BG_PRESETS
+                    .filter((p) => chatBgFilter === "all" || p.type === chatBgFilter)
+                    .map((preset) => {
+                      const isSelected = selectedChatBgId === preset.id || chatBgValue === preset.value;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          id={`preset-chat-bg-${preset.id}`}
+                          onClick={() => handleSelectChatBgPreset(preset)}
+                          className={`group relative p-2 rounded-xl border transition-all text-left flex flex-col justify-between h-16 overflow-hidden cursor-pointer shadow-2xs ${
+                            isSelected
+                              ? "border-slate-900 ring-2 ring-slate-900/30 scale-[1.02]"
+                              : "border-slate-200 hover:border-slate-400"
+                          }`}
+                        >
+                          {/* Background preview fill */}
+                          <div
+                            className="absolute inset-0 transition-all duration-200"
+                            style={{ background: preset.value }}
+                          />
+                          {/* Darkening overlay for text legibility */}
+                          <div className="absolute inset-0 bg-black/25 group-hover:bg-black/15 transition-colors" />
+
+                          <div className="relative z-10 flex items-center justify-between w-full">
+                            <span className={`text-[8px] font-black uppercase tracking-wider px-1.5 py-0.2 rounded font-mono ${
+                              preset.type === "gradient" ? "bg-purple-900/90 text-purple-200" : "bg-slate-900/90 text-slate-200"
+                            }`}>
+                              {preset.type}
+                            </span>
+                            {isSelected && (
+                              <div className="w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-md shrink-0">
+                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="relative z-10 min-w-0 mt-auto">
+                            <span className="text-[10px] font-extrabold text-white drop-shadow-sm truncate block">
+                              {preset.name}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+
+                {/* Live CSS variable preview bar */}
+                <div className="bg-slate-900 text-slate-200 rounded-xl p-2.5 font-mono text-[9px] flex items-center justify-between gap-2 border border-slate-800 shadow-inner">
+                  <div className="truncate min-w-0">
+                    <span className="text-emerald-400 font-bold block mb-0.5">:root CSS Variable Applied:</span>
+                    <span className="text-slate-300 font-mono text-[9px] truncate block select-all">
+                      --chat-window-bg: {chatBgValue};
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    id="reset-chat-bg-css-var-btn"
+                    onClick={() => {
+                      const defaultPreset = CHAT_BG_PRESETS[0];
+                      handleSelectChatBgPreset(defaultPreset);
+                    }}
+                    className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg border border-slate-700 text-[9px] font-sans font-semibold transition shrink-0 cursor-pointer"
+                    title="Reset to default light slate background"
+                  >
+                    Reset Default
+                  </button>
                 </div>
               </div>
 

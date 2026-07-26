@@ -918,6 +918,35 @@ app.post("/api/chats/:chatId/messages", (req, res) => {
   res.json(newMessage);
 });
 
+// Voice message upload endpoint
+app.post("/api/audio/upload", (req, res) => {
+  const { audioData, fileName, duration, fileSize } = req.body;
+  
+  if (!audioData) {
+    return res.status(400).json({ error: "No audio data provided in request payload." });
+  }
+
+  const generatedFileName = fileName || `voice_note_${Date.now()}.webm`;
+  const estimatedSize = fileSize || `${Math.round((audioData.length * 0.75) / 1024)} KB`;
+
+  AUDIT_LOGS.unshift({
+    id: `log-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    category: "message",
+    message: `Voice recording audio file uploaded (${generatedFileName}, ${duration || "0:00"})`,
+    userId: "user-me",
+  });
+
+  res.json({
+    success: true,
+    mediaUrl: audioData,
+    fileName: generatedFileName,
+    fileSize: estimatedSize,
+    duration: duration || "0:05",
+    timestamp: new Date().toISOString(),
+  });
+});
+
 // Flush/sync queued messages
 app.get("/api/messages/pending-queue", (req, res) => {
   const pending = MESSAGES.filter(

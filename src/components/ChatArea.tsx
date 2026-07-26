@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap } from "lucide-react";
+import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap, Play, Pause, Volume2, VolumeX, Square, Disc } from "lucide-react";
 import { Chat, Message, User } from "../types";
 
 export interface BackgroundPattern {
@@ -72,20 +72,20 @@ export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
 
 function getSmartReplies(lastMsg?: Message): string[] {
   if (!lastMsg) {
-    return ["Sounds good! 👍", "Thanks for the update.", "I'll take a look now."];
+    return ["Yes", "No", "Talk later", "Sounds good! 👍"];
   }
 
   if (lastMsg.type === "image") {
-    return ["Great photo! 📷", "Thanks for sharing!", "Looks clear and sharp 👍"];
+    return ["Great photo! 📷", "Yes, looks good!", "Thanks for sharing!"];
   }
   if (lastMsg.type === "location") {
-    return ["On my way! 📍", "Got the location, thanks!", "See you there shortly! 🚗"];
+    return ["On my way! 📍", "Yes, see you there!", "Talk later 🚗"];
   }
   if (lastMsg.type === "document") {
-    return ["Received the document 📄", "I'll review this PDF now", "Thanks, downloading now!"];
+    return ["Received 📄", "I'll review now", "Talk later"];
   }
   if (lastMsg.type === "audio") {
-    return ["Listening now 🎧", "Got your voice message!", "Sounds good, thanks for the audio."];
+    return ["Listening now 🎧", "Yes, got it!", "Talk later"];
   }
 
   const text = (lastMsg.text || "").toLowerCase();
@@ -95,13 +95,18 @@ function getSmartReplies(lastMsg?: Message): string[] {
     text.includes("when") ||
     text.includes("time") ||
     text.includes("available") ||
+    text.includes("free") ||
     text.includes("meet") ||
-    text.includes("schedule")
+    text.includes("schedule") ||
+    text.includes("can you") ||
+    text.includes("are you")
   ) {
     return [
+      "Yes",
+      "No",
+      "Talk later",
       "I'm available now 👍",
       "Let me check my schedule 📅",
-      "How about later this afternoon?",
     ];
   }
 
@@ -113,8 +118,8 @@ function getSmartReplies(lastMsg?: Message): string[] {
   ) {
     return [
       "Everything is on track! 🚀",
-      "Almost finished, sending soon.",
-      "Working on it right now ⚡",
+      "Almost finished",
+      "Talk later",
     ];
   }
 
@@ -122,60 +127,32 @@ function getSmartReplies(lastMsg?: Message): string[] {
     text.includes("thank") ||
     text.includes("thanks") ||
     text.includes("appreciation") ||
-    text.includes("great") ||
-    text.includes("awesome")
+    text.includes("great")
   ) {
     return [
-      "You're very welcome! 😊",
-      "Glad I could help!",
-      "Anytime! Let me know if needed.",
+      "You're welcome! 😊",
+      "Anytime!",
+      "Glad to help!",
     ];
   }
 
   if (
     text.includes("hi") ||
     text.includes("hello") ||
-    text.includes("hey") ||
-    text.includes("morning") ||
-    text.includes("afternoon")
+    text.includes("hey")
   ) {
     return [
-      "Hey! How can I help today?",
-      "Good morning! ☀️",
-      "Hi there! All good on my end.",
-    ];
-  }
-
-  if (
-    text.includes("check") ||
-    text.includes("review") ||
-    text.includes("look") ||
-    text.includes("see")
-  ) {
-    return [
-      "On it right now! 👁️",
-      "Looks good to me 👍",
-      "I'll review and get back to you.",
-    ];
-  }
-
-  if (
-    text.includes("sorry") ||
-    text.includes("delay") ||
-    text.includes("issue") ||
-    text.includes("bug")
-  ) {
-    return [
-      "No problem at all!",
-      "Thanks for letting me know.",
-      "Let me know if you need assistance.",
+      "Hey! How can I help?",
+      "Talk later",
+      "Hi there!",
     ];
   }
 
   return [
+    "Yes",
+    "No",
+    "Talk later",
     "Sounds good! 👍",
-    "Got it, thanks!",
-    "I'll follow up shortly.",
   ];
 }
 
@@ -215,12 +192,100 @@ function renderHighlightedText(text: string | undefined, query: string, isMe: bo
   );
 }
 
-const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥"];
-const EXTENDED_EMOJIS = [
-  "👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "🙏",
-  "👏", "🚀", "💯", "😍", "🤩", "🤔", "👀", "🥳",
-  "✨", "🤝", "💡", "✅", "❌", "👎", "😎", "🙌"
+export interface EmojiCategory {
+  id: string;
+  name: string;
+  icon: string;
+  emojis: string[];
+}
+
+export const EMOJI_CATEGORIES: EmojiCategory[] = [
+  {
+    id: "popular",
+    name: "Popular",
+    icon: "🔥",
+    emojis: [
+      "👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "🙏", "👏", "🚀",
+      "💯", "😍", "🤩", "🤔", "👀", "🥳", "✨", "🤝", "💡", "✅",
+      "❌", "👎", "😎", "🙌", "🥰", "🤯", "💀", "💩", "😴", "💖"
+    ],
+  },
+  {
+    id: "smileys",
+    name: "Smileys",
+    icon: "😃",
+    emojis: [
+      "😀", "😃", "😄", "😁", "😆", "😅", "🤣", "😂", "🙂", "🙃",
+      "😉", "😊", "😇", "🥰", "😍", "🤩", "😘", "😗", "😚", "😋",
+      "😛", "😜", "🤪", "😝", "🤑", "🤗", "🤭", "🤫", "🤔", "🤐",
+      "🤨", "😐", "😑", "😶", "😏", "😒", "🙄", "😬", "🤥", "😌",
+      "😔", "😪", "🤤", "😴", "😷", "🤒", "🤕", "🤢", "🤮", "🤧",
+      "🥵", "🥶", "🥴", "😵", "🤯", "🤠", "🥳", "😎", "🤓", "🧐"
+    ],
+  },
+  {
+    id: "gestures",
+    name: "Hands",
+    icon: "👋",
+    emojis: [
+      "👋", "🤚", "🖐️", "✋", "🖖", "👌", "🤌", "🤏", "✌️", "🤞",
+      "🤟", "🤘", "🤙", "👈", "👉", "👆", "🖕", "👇", "☝️", "👍",
+      "👎", "✊", "👊", "🤛", "🤜", "👏", "🙌", "👐", "🤲", "🤝",
+      "🙏", "✍️", "💅", "🤳", "💪", "🦾", "🦿", "🦵", "🦶", "👂"
+    ],
+  },
+  {
+    id: "hearts",
+    name: "Hearts",
+    icon: "❤️",
+    emojis: [
+      "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "🤎", "💔",
+      "❣️", "💕", "💞", "💓", "💗", "💖", "💘", "💝", "💟", "💌",
+      "💋", "💎", "💯", "💥", "💫", "💦", "💨", "🕳️", "💣", "💬"
+    ],
+  },
+  {
+    id: "celebration",
+    name: "Celebration",
+    icon: "🎉",
+    emojis: [
+      "🎉", "🎊", "🎈", "🎂", "🎁", "🎗️", "🏆", "🏅", "🥇", "🥈",
+      "🥉", "⚽", "🏀", "🏈", "⚾", "🥎", "🎾", "🏐", "🏉", "🥏",
+      "🎯", "🎮", "🕹️", "🎰", "🎲", "🧩", "🎨", "🎬", "🎤", "🎧",
+      "🎼", "🎹", "🥁", "🎷", "🎺", "🎸", "🪕", "🎻", "🚗", "🚀"
+    ],
+  },
+  {
+    id: "nature",
+    name: "Animals",
+    icon: "🐶",
+    emojis: [
+      "🐶", "🐱", "🐭", "🐹", "🐰", "🦊", "🐻", "🐼", "🐨", "🐯",
+      "🦁", "🐮", "🐷", "🐸", "🐵", "🙈", "🙉", "🙊", "🐒", "🐔",
+      "🐧", "🐦", "🐤", "🦆", "🦅", "🦉", "🦇", "🐺", "🐗", "🐴",
+      "🦄", "🐝", "🐛", "🦋", "🐌", "🐞", "🐜", "🦟", "🦗", "🕷️",
+      "🌸", "🌺", "🌻", "🌼", "🌷", "🌱", "🌲", "🌳", "🌴", "🌵"
+    ],
+  },
+  {
+    id: "food",
+    name: "Food",
+    icon: "🍕",
+    emojis: [
+      "🍏", "🍎", "🍐", "🍊", "🍋", "🍌", "🍉", "🍇", "🍓", "🫐",
+      "🍓", "🍒", "🍑", "🥭", "🍍", "🥥", "🥝", "🍅", "🥑", "🍆",
+      "🌽", "🌶️", "🥦", "🍄", "🍞", "🥐", "🥖", "🥨", "🥯", "🥞",
+      "🧀", "🍖", "🍗", "🥩", "🍔", "🍟", "🍕", "🌭", "🥪", "🌮",
+      "🌯", "🍿", "🍱", "🍣", "🍦", "🍧", "🍨", "🍩", "🍪", "🎂",
+      "🍰", "🧁", "🍫", "🍬", "🍭", "☕", "🍵", "🧃", "🥤", "🧋"
+    ],
+  },
 ];
+
+const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "🙏", "👏", "🚀", "💯", "😍"];
+const EXTENDED_EMOJIS = EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter(
+  (v, i, a) => a.indexOf(v) === i
+);
 
 function groupReactions(
   reactions: { userId: string; emoji: string }[] = [],
@@ -245,6 +310,223 @@ function groupReactions(
     userIds: map[emoji].userIds,
     userNames: map[emoji].userNames,
   }));
+}
+
+function generateSyntheticAudioDataUrl(): string {
+  const sampleRate = 8000;
+  const numSamples = sampleRate * 1;
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  function writeString(v: DataView, offset: number, str: string) {
+    for (let i = 0; i < str.length; i++) {
+      v.setUint8(offset + i, str.charCodeAt(i));
+    }
+  }
+
+  writeString(view, 0, "RIFF");
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeString(view, 8, "WAVE");
+  writeString(view, 12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeString(view, 36, "data");
+  view.setUint32(40, numSamples * 2, true);
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / sampleRate;
+    const sample = Math.sin(2 * Math.PI * 523.25 * t) * 0.3 + Math.sin(2 * Math.PI * 659.25 * t) * 0.2;
+    view.setInt16(44 + i * 2, sample * 32767, true);
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return "data:audio/wav;base64," + btoa(binary);
+}
+
+function VoiceMessagePlayer({ msg, isMe }: { msg: Message; isMe: boolean }) {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [durationSec, setDurationSec] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const simulateTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (msg.duration) {
+      const parts = msg.duration.split(":");
+      if (parts.length === 2) {
+        const secs = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+        if (!isNaN(secs) && secs > 0) setDurationSec(secs);
+      }
+    }
+  }, [msg.duration]);
+
+  const togglePlay = () => {
+    if (!audioRef.current && msg.mediaUrl) {
+      const aud = new Audio(msg.mediaUrl);
+      audioRef.current = aud;
+      aud.playbackRate = playbackRate;
+
+      aud.ontimeupdate = () => {
+        setCurrentTime(aud.currentTime);
+        if (aud.duration && !isNaN(aud.duration)) {
+          setDurationSec(aud.duration);
+        }
+      };
+
+      aud.onended = () => {
+        setIsPlaying(false);
+        setCurrentTime(0);
+      };
+    }
+
+    if (audioRef.current && msg.mediaUrl) {
+      if (isPlaying) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        audioRef.current.playbackRate = playbackRate;
+        audioRef.current
+          .play()
+          .then(() => setIsPlaying(true))
+          .catch((err) => {
+            console.warn("Audio element playback catch, simulating UI audio wave:", err);
+            simulatePlayback();
+          });
+      }
+    } else {
+      simulatePlayback();
+    }
+  };
+
+  const simulatePlayback = () => {
+    if (isPlaying) {
+      if (simulateTimerRef.current) clearInterval(simulateTimerRef.current);
+      setIsPlaying(false);
+      return;
+    }
+
+    setIsPlaying(true);
+    const total = durationSec || 8;
+    simulateTimerRef.current = setInterval(() => {
+      setCurrentTime((prev) => {
+        if (prev >= total) {
+          clearInterval(simulateTimerRef.current);
+          setIsPlaying(false);
+          return 0;
+        }
+        return prev + 0.2;
+      });
+    }, 200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      if (simulateTimerRef.current) {
+        clearInterval(simulateTimerRef.current);
+      }
+    };
+  }, []);
+
+  const changeSpeed = () => {
+    const rates = [1, 1.5, 2];
+    const nextRate = rates[(rates.indexOf(playbackRate) + 1) % rates.length];
+    setPlaybackRate(nextRate);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextRate;
+    }
+  };
+
+  const formatTime = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const progressPct = durationSec > 0 ? Math.min(100, (currentTime / durationSec) * 100) : 0;
+  const barHeights = [35, 65, 45, 85, 60, 95, 75, 50, 90, 70, 40, 80, 55, 100, 45, 65, 85, 55];
+
+  return (
+    <div
+      className={`p-3 rounded-2xl border flex flex-col gap-2 min-w-[240px] max-w-[280px] shadow-2xs ${
+        isMe ? "bg-white/10 border-white/20 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
+      }`}
+    >
+      <div className="flex items-center gap-3">
+        <button
+          id={`play-voice-btn-${msg.id}`}
+          onClick={togglePlay}
+          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 shadow-md cursor-pointer ${
+            isMe ? "bg-white text-indigo-700 hover:bg-slate-100" : "bg-indigo-600 text-white hover:bg-indigo-700"
+          }`}
+          title={isPlaying ? "Pause voice message" : "Play voice message"}
+        >
+          {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+        </button>
+
+        <div className="flex-1 flex flex-col gap-1 min-w-0">
+          <div className="flex items-center gap-0.5 h-6 w-full items-end overflow-hidden px-1">
+            {barHeights.map((h, i) => {
+              const isPast = (i / barHeights.length) * 100 <= progressPct;
+              return (
+                <div
+                  key={i}
+                  className={`flex-1 rounded-full transition-all duration-150 ${
+                    isPast
+                      ? isMe
+                        ? "bg-white"
+                        : "bg-indigo-600"
+                      : isMe
+                      ? "bg-white/30"
+                      : "bg-slate-300"
+                  } ${isPlaying ? "animate-pulse" : ""}`}
+                  style={{
+                    height: `${Math.max(20, h * (isPlaying ? (i % 2 === 0 ? 1 : 0.6) : 1))}%`,
+                  }}
+                />
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between text-[10px] font-mono font-bold opacity-80 px-1">
+            <span>
+              {formatTime(currentTime)} / {msg.duration || formatTime(durationSec || 8)}
+            </span>
+            <button
+              id={`speed-btn-${msg.id}`}
+              onClick={changeSpeed}
+              className={`px-1.5 py-0.2 rounded text-[9px] font-sans font-extrabold uppercase border transition cursor-pointer ${
+                isMe ? "border-white/30 hover:bg-white/20 text-white" : "border-slate-300 hover:bg-slate-200 text-slate-700"
+              }`}
+              title="Toggle playback speed"
+            >
+              {playbackRate}x
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between text-[9px] font-medium border-t pt-1.5 border-current/10 opacity-75">
+        <span className="truncate flex items-center gap-1">
+          <Mic className="w-3 h-3 text-indigo-400 shrink-0" />
+          <span className="truncate">{msg.fileName || "voice_note.webm"}</span>
+        </span>
+        {msg.fileSize && <span>{msg.fileSize}</span>}
+      </div>
+    </div>
+  );
 }
 
 function PollCard({ msg, isMe }: { msg: Message; isMe: boolean }) {
@@ -387,6 +669,18 @@ export default function ChatArea({
     }
   }, [me?.readReceipts]);
 
+  // Apply saved chat window background CSS variable on mount
+  useEffect(() => {
+    try {
+      const savedBg = localStorage.getItem("aether_chat_window_bg_css_var");
+      if (savedBg) {
+        document.documentElement.style.setProperty("--chat-window-bg", savedBg);
+      }
+    } catch (e) {
+      console.error("Failed to restore chat window bg css var", e);
+    }
+  }, []);
+
   const handleToggleReadReceipts = () => {
     const nextVal = !readReceiptsEnabled;
     setReadReceiptsEnabled(nextVal);
@@ -399,8 +693,19 @@ export default function ChatArea({
   };
   const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
   const [emojiPickerMsgId, setEmojiPickerMsgId] = useState<string | null>(null);
+  const [showComposerEmojiPicker, setShowComposerEmojiPicker] = useState(false);
+  const [composerEmojiCategory, setComposerEmojiCategory] = useState("popular");
+  const [composerEmojiSearch, setComposerEmojiSearch] = useState("");
+  const [reactionEmojiCategory, setReactionEmojiCategory] = useState("popular");
+  const [reactionEmojiSearch, setReactionEmojiSearch] = useState("");
   const [isRecording, setIsRecording] = useState(false);
+  const [isRecordingPaused, setIsRecordingPaused] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
 
   const [fabOpen, setFabOpen] = useState(false);
   const [showPollModal, setShowPollModal] = useState(false);
@@ -477,50 +782,20 @@ export default function ChatArea({
 
   // Voice recording timer
   useEffect(() => {
-    if (isRecording) {
+    if (isRecording && !isRecordingPaused) {
       recordingTimerRef.current = setInterval(() => {
         setRecordSeconds((p) => p + 1);
       }, 1000);
     } else {
-      clearInterval(recordingTimerRef.current);
-      setRecordSeconds(0);
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      if (!isRecording) {
+        setRecordSeconds(0);
+      }
     }
-    return () => clearInterval(recordingTimerRef.current);
-  }, [isRecording]);
-
-  if (!chat) {
-    return (
-      <div id="chat-area-empty" className="flex-1 flex flex-col items-center justify-center bg-slate-50 text-slate-400 p-8 relative overflow-hidden">
-        {/* Geometric Grid Background */}
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-25 pointer-events-none" />
-
-        <div className="text-center space-y-3 max-w-sm z-10">
-          <div className="w-16 h-16 rounded-full bg-slate-900 flex items-center justify-center text-emerald-400 mx-auto shadow-sm">
-            <Sparkles className="w-8 h-8" />
-          </div>
-          <h3 className="font-extrabold text-slate-900 text-lg tracking-tight">AYQENIX Chat AI</h3>
-          <p className="text-xs leading-relaxed text-slate-500">
-            Select an encrypted conversation stream from the sidebar, search global contacts, or start instant Internet messaging & HD calls.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const handleSend = () => {
-    if (!inputText.trim()) return;
-    if (editingMessage) {
-      onMessageAction(editingMessage.id, "edit", { text: inputText });
-      setEditingMessage(null);
-    } else {
-      onSendMessage(inputText, "text", { replyToId: replyingMessage?.id });
-      setReplyingMessage(null);
-    }
-    if (chat?.id) {
-      localStorage.removeItem(`aether_chat_draft_${chat.id}`);
-    }
-    setInputText("");
-  };
+    return () => {
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+    };
+  }, [isRecording, isRecordingPaused]);
 
   const lastReceivedMsg = [...messages].reverse().find((m) => m.senderId !== "user-me");
 
@@ -530,7 +805,7 @@ export default function ChatArea({
 
   // AI Smart Reply Auto-Analysis Effect
   useEffect(() => {
-    if (!lastReceivedMsg) {
+    if (!chat || !lastReceivedMsg) {
       setDynamicSmartReplies([]);
       return;
     }
@@ -568,10 +843,44 @@ export default function ChatArea({
     return () => {
       isSubscribed = false;
     };
-  }, [lastReceivedMsg?.id, chat.id]);
+  }, [lastReceivedMsg?.id, chat?.id]);
+
+  if (!chat) {
+    return (
+      <div id="chat-area-empty" className="flex-1 flex flex-col items-center justify-center bg-slate-50 text-slate-400 p-8 relative overflow-hidden">
+        {/* Geometric Grid Background */}
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#e2e8f0_1px,transparent_1px),linear-gradient(to_bottom,#e2e8f0_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] opacity-25 pointer-events-none" />
+
+        <div className="text-center space-y-3 max-w-sm z-10">
+          <div className="w-16 h-16 rounded-full bg-slate-900 flex items-center justify-center text-emerald-400 mx-auto shadow-sm">
+            <Sparkles className="w-8 h-8" />
+          </div>
+          <h3 className="font-extrabold text-slate-900 text-lg tracking-tight">AYQENIX Chat AI</h3>
+          <p className="text-xs leading-relaxed text-slate-500">
+            Select an encrypted conversation stream from the sidebar, search global contacts, or start instant Internet messaging & HD calls.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const handleSend = () => {
+    if (!inputText.trim()) return;
+    if (editingMessage) {
+      onMessageAction(editingMessage.id, "edit", { text: inputText });
+      setEditingMessage(null);
+    } else {
+      onSendMessage(inputText, "text", { replyToId: replyingMessage?.id });
+      setReplyingMessage(null);
+    }
+    if (chat?.id) {
+      localStorage.removeItem(`aether_chat_draft_${chat.id}`);
+    }
+    setInputText("");
+  };
 
   const handleRegenerateSmartReplies = () => {
-    if (!lastReceivedMsg) return;
+    if (!lastReceivedMsg || !chat) return;
     setIsGeneratingSmartReplies(true);
 
     fetch("/api/ai/assistant", {
@@ -644,17 +953,143 @@ export default function ChatArea({
     }
   };
 
-  const startVoiceRecording = () => {
+  const startVoiceRecording = async () => {
     setIsRecording(true);
+    setIsRecordingPaused(false);
+    setRecordSeconds(0);
+    audioChunksRef.current = [];
+
+    try {
+      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : MediaRecorder.isTypeSupported("audio/mp4")
+          ? "audio/mp4"
+          : "";
+
+        const options = mimeType ? { mimeType } : undefined;
+        const mediaRecorder = new MediaRecorder(stream, options);
+        mediaRecorderRef.current = mediaRecorder;
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            audioChunksRef.current.push(e.data);
+          }
+        };
+
+        mediaRecorder.start(200);
+      }
+    } catch (err) {
+      console.warn("Microphone access unavailable or denied, falling back to simulated recorder mode:", err);
+    }
   };
 
-  const stopVoiceRecording = (dispatch: boolean) => {
+  const togglePauseVoiceRecording = () => {
+    if (mediaRecorderRef.current) {
+      if (isRecordingPaused) {
+        try { mediaRecorderRef.current.resume(); } catch (e) {}
+        setIsRecordingPaused(false);
+      } else {
+        try { mediaRecorderRef.current.pause(); } catch (e) {}
+        setIsRecordingPaused(true);
+      }
+    } else {
+      setIsRecordingPaused(!isRecordingPaused);
+    }
+  };
+
+  const stopVoiceRecording = async (dispatch: boolean) => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+
+    const finalSeconds = recordSeconds;
+
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+
+    const recorder = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+
     setIsRecording(false);
-    if (dispatch) {
-      onSendMessage("Dispatched audio brief note", "audio", {
-        duration: `${Math.floor(recordSeconds / 60)}:${(recordSeconds % 60).toString().padStart(2, "0")}`,
-        fileName: "voice_dispatch.mp3",
+    setIsRecordingPaused(false);
+    setRecordSeconds(0);
+
+    if (!dispatch) {
+      audioChunksRef.current = [];
+      return;
+    }
+
+    setIsUploadingAudio(true);
+
+    if (recorder && recorder.state !== "inactive") {
+      try { recorder.stop(); } catch (e) {}
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+
+    let audioBlob: Blob | null = null;
+    if (audioChunksRef.current.length > 0) {
+      const mimeType = recorder?.mimeType || "audio/webm";
+      audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+    }
+
+    let base64DataUrl = "";
+    if (audioBlob && audioBlob.size > 0) {
+      base64DataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve((reader.result as string) || "");
+        reader.onerror = () => resolve("");
+        reader.readAsDataURL(audioBlob!);
       });
+    }
+
+    if (!base64DataUrl) {
+      base64DataUrl = generateSyntheticAudioDataUrl();
+    }
+
+    const formattedDuration = `${Math.floor(finalSeconds / 60)}:${(finalSeconds % 60).toString().padStart(2, "0")}`;
+    const fileName = `voice_note_${Date.now()}.webm`;
+
+    try {
+      const res = await fetch("/api/audio/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          audioData: base64DataUrl,
+          fileName,
+          duration: formattedDuration,
+          fileSize: audioBlob ? `${Math.round(audioBlob.size / 1024)} KB` : "48 KB",
+        }),
+      });
+      const data = await res.json();
+
+      onSendMessage("Dispatched audio brief note", "audio", {
+        mediaUrl: data.mediaUrl || base64DataUrl,
+        duration: data.duration || formattedDuration,
+        fileName: data.fileName || fileName,
+        fileSize: data.fileSize || "48 KB",
+        replyToId: replyingMessage?.id,
+      });
+      setReplyingMessage(null);
+    } catch (err) {
+      console.error("Failed to upload audio to backend, sending directly:", err);
+      onSendMessage("Dispatched audio brief note", "audio", {
+        mediaUrl: base64DataUrl,
+        duration: formattedDuration,
+        fileName,
+        fileSize: "48 KB",
+        replyToId: replyingMessage?.id,
+      });
+      setReplyingMessage(null);
+    } finally {
+      setIsUploadingAudio(false);
+      audioChunksRef.current = [];
     }
   };
 
@@ -905,7 +1340,10 @@ export default function ChatArea({
       )}
 
       {/* Messages Pane Container */}
-      <div className={`flex-1 overflow-y-auto px-6 py-4 space-y-4 relative scrollbar-thin transition-colors duration-300 ${activePattern.containerBg}`}>
+      <div
+        className="flex-1 overflow-y-auto px-6 py-4 space-y-4 relative scrollbar-thin transition-all duration-300"
+        style={{ background: "var(--chat-window-bg, #f8fafc)" }}
+      >
         {/* Wallpapers background textures */}
         <div className={`absolute inset-0 pointer-events-none transition-all duration-300 ${activePattern.patternCss}`} />
 
@@ -1085,13 +1523,7 @@ export default function ChatArea({
                     )}
 
                     {msg.type === "audio" && (
-                      <div className={`flex items-center gap-3 p-2.5 rounded-lg border ${isMe ? "bg-white/10 border-white/10" : "bg-slate-50 border-slate-200"} text-slate-700`}>
-                        <Mic className={`w-5 h-5 ${isMe ? "text-white" : "text-slate-900"}`} />
-                        <div>
-                          <p className={`font-bold text-[10px] ${isMe ? "text-white" : "text-slate-800"}`}>Simulated Audio Brief</p>
-                          <span className={`text-[9px] ${isMe ? "text-slate-300" : "text-slate-500"}`}>Duration: {msg.duration || "0:12"}</span>
-                        </div>
-                      </div>
+                      <VoiceMessagePlayer msg={msg} isMe={isMe} />
                     )}
                   </div>
 
@@ -1171,27 +1603,51 @@ export default function ChatArea({
                   {emojiPickerMsgId === msg.id && (
                     <div
                       id={`emoji-picker-popover-${msg.id}`}
-                      className={`absolute z-30 bottom-8 ${isMe ? "right-0" : "left-0"} bg-white border border-slate-200 rounded-2xl shadow-xl p-3 w-64 animate-fade-in`}
+                      className={`absolute z-30 bottom-8 ${isMe ? "right-0" : "left-0"} bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 w-72 max-w-[90vw] animate-fade-in flex flex-col gap-2`}
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-                          <Smile className="w-3.5 h-3.5 text-indigo-500" /> React to message
+                      <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                        <span className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                          <Smile className="w-4 h-4 text-indigo-600" /> React to message
                         </span>
                         <button
                           onClick={() => setEmojiPickerMsgId(null)}
-                          className="text-slate-400 hover:text-slate-600 p-0.5 rounded-full hover:bg-slate-100 transition"
+                          className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-6 gap-1.5 max-h-36 overflow-y-auto scrollbar-thin">
-                        {EXTENDED_EMOJIS.map((em) => {
+
+                      {/* Reaction Category Tabs */}
+                      <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-none border-b border-slate-100">
+                        {EMOJI_CATEGORIES.map((cat) => (
+                          <button
+                            key={cat.id}
+                            onClick={() => setReactionEmojiCategory(cat.id)}
+                            className={`p-1 rounded-lg text-xs transition cursor-pointer shrink-0 ${
+                              reactionEmojiCategory === cat.id
+                                ? "bg-indigo-600 text-white shadow-2xs scale-105"
+                                : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                            }`}
+                            title={cat.name}
+                          >
+                            <span>{cat.icon}</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Emoji Grid */}
+                      <div className="grid grid-cols-6 gap-1.5 max-h-40 overflow-y-auto p-1 scrollbar-thin">
+                        {(
+                          EMOJI_CATEGORIES.find((c) => c.id === reactionEmojiCategory)?.emojis ||
+                          EMOJI_CATEGORIES[0].emojis
+                        ).map((em, idx) => {
                           const myReaction = msg.reactions?.find((r) => r.userId === "user-me");
                           const isSelected = myReaction?.emoji === em;
                           return (
                             <button
-                              key={em}
-                              id={`picker-emoji-${msg.id}-${em}`}
+                              key={idx}
+                              id={`picker-emoji-${msg.id}-${idx}`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onMessageAction(msg.id, "react", { emoji: em });
@@ -1529,24 +1985,82 @@ export default function ChatArea({
           
           {/* Audio recording banner */}
           {isRecording ? (
-            <div className="flex-1 bg-slate-100 text-slate-800 border border-slate-200 px-4 py-2.5 rounded-xl flex items-center justify-between font-semibold animate-pulse text-xs">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping inline-block" /> Recording Audio Brief ({recordSeconds}s)
+            <div className="flex-1 bg-slate-900 text-white border border-slate-800 px-4 py-3 rounded-2xl flex items-center justify-between font-semibold shadow-lg animate-fade-in text-xs gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative flex items-center justify-center shrink-0">
+                  {!isRecordingPaused && (
+                    <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping absolute" />
+                  )}
+                  <span className={`w-3 h-3 rounded-full relative flex items-center justify-center ${isRecordingPaused ? "bg-amber-500" : "bg-rose-600"}`}>
+                    <Mic className="w-2 h-2 text-white" />
+                  </span>
+                </div>
+
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-extrabold text-xs text-white uppercase tracking-wider">
+                      {isRecordingPaused ? "Recording Paused" : "Recording Audio Note"}
+                    </span>
+                    <span className="font-mono text-xs font-bold text-rose-400 bg-rose-950/80 px-2 py-0.5 rounded border border-rose-800/80">
+                      {Math.floor(recordSeconds / 60).toString().padStart(2, "0")}:{(recordSeconds % 60).toString().padStart(2, "0")}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-0.5 h-3 mt-1">
+                    {[40, 70, 30, 90, 60, 100, 45, 80, 50, 75, 35, 95].map((h, i) => (
+                      <div
+                        key={i}
+                        className={`w-1 rounded-full bg-rose-500 transition-all duration-150 ${
+                          !isRecordingPaused ? "animate-pulse" : "opacity-40"
+                        }`}
+                        style={{
+                          height: !isRecordingPaused ? `${Math.max(25, h * (i % 2 === 0 ? 1 : 0.6))}%` : "30%",
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
-              <div className="flex gap-2">
+
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   id="cancel-voice-btn"
                   onClick={() => stopVoiceRecording(false)}
-                  className="px-3 py-1 bg-slate-200 text-slate-700 hover:bg-slate-300 rounded-lg text-[10px]"
+                  disabled={isUploadingAudio}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                  title="Discard recording"
                 >
-                  Discard
+                  <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                  <span className="hidden sm:inline">Discard</span>
                 </button>
+
+                <button
+                  id="pause-voice-btn"
+                  onClick={togglePauseVoiceRecording}
+                  disabled={isUploadingAudio}
+                  className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition cursor-pointer"
+                  title={isRecordingPaused ? "Resume recording" : "Pause recording"}
+                >
+                  {isRecordingPaused ? <Play className="w-4 h-4 fill-current text-emerald-400" /> : <Pause className="w-4 h-4 fill-current text-amber-400" />}
+                </button>
+
                 <button
                   id="submit-voice-btn"
                   onClick={() => stopVoiceRecording(true)}
-                  className="px-3 py-1 bg-slate-900 text-white hover:bg-slate-800 rounded-lg text-[10px]"
+                  disabled={isUploadingAudio}
+                  className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-md transition cursor-pointer active:scale-95 disabled:opacity-50"
                 >
-                  Dispatch
+                  {isUploadingAudio ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Uploading...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Send Voice Note</span>
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -1556,8 +2070,12 @@ export default function ChatArea({
               <div className="relative">
                 <button
                   id="attachments-dropdown-trigger"
-                  onClick={() => setShowAttachments(!showAttachments)}
-                  className={`p-2.5 rounded-lg transition ${showAttachments ? "bg-slate-100 text-slate-900" : "text-slate-400 hover:bg-slate-100"}`}
+                  onClick={() => {
+                    setShowAttachments(!showAttachments);
+                    setShowComposerEmojiPicker(false);
+                  }}
+                  className={`p-2.5 rounded-lg transition cursor-pointer ${showAttachments ? "bg-slate-100 text-slate-900" : "text-slate-400 hover:bg-slate-100"}`}
+                  title="Attach media or document"
                 >
                   <Paperclip className="w-5 h-5" />
                 </button>
@@ -1568,24 +2086,123 @@ export default function ChatArea({
                     <button
                       id="attach-image"
                       onClick={() => handleTriggerAttachment("image")}
-                      className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 transition"
+                      className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 transition cursor-pointer"
                     >
                       <Image className="w-4 h-4 text-slate-900" /> Share Image
                     </button>
                     <button
                       id="attach-doc"
                       onClick={() => handleTriggerAttachment("document")}
-                      className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 transition"
+                      className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 transition cursor-pointer"
                     >
                       <FileText className="w-4 h-4 text-indigo-500" /> Share Doc PDF
                     </button>
                     <button
                       id="attach-location"
                       onClick={() => handleTriggerAttachment("location")}
-                      className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 transition"
+                      className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded-lg text-xs font-semibold text-slate-700 transition cursor-pointer"
                     >
                       <MapPin className="w-4 h-4 text-red-500" /> Share Location
                     </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Composer Emoji Picker Trigger Button */}
+              <div className="relative">
+                <button
+                  id="composer-emoji-btn"
+                  onClick={() => {
+                    setShowComposerEmojiPicker(!showComposerEmojiPicker);
+                    setShowAttachments(false);
+                  }}
+                  className={`p-2.5 rounded-lg transition cursor-pointer ${
+                    showComposerEmojiPicker
+                      ? "bg-indigo-100 text-indigo-600 font-bold shadow-2xs"
+                      : "text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  }`}
+                  title="Emoji Keyboard & Picker"
+                >
+                  <Smile className="w-5 h-5" />
+                </button>
+
+                {/* Composer Emoji Picker Panel */}
+                {showComposerEmojiPicker && (
+                  <div
+                    id="composer-emoji-picker-panel"
+                    className="absolute bottom-12 left-0 z-40 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 w-80 max-w-[90vw] animate-slide-up flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                      <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <Smile className="w-4 h-4 text-indigo-600" /> Emoji Picker
+                      </span>
+                      <button
+                        onClick={() => setShowComposerEmojiPicker(false)}
+                        className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition cursor-pointer"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Emoji Search Input */}
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="Search 200+ emojis..."
+                        value={composerEmojiSearch}
+                        onChange={(e) => setComposerEmojiSearch(e.target.value)}
+                        className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 font-medium"
+                      />
+                      {composerEmojiSearch && (
+                        <button
+                          onClick={() => setComposerEmojiSearch("")}
+                          className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 text-[10px]"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Category Tabs */}
+                    {!composerEmojiSearch && (
+                      <div className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-slate-100 scrollbar-none">
+                        {EMOJI_CATEGORIES.map((cat) => (
+                          <button
+                            key={cat.id}
+                            onClick={() => setComposerEmojiCategory(cat.id)}
+                            className={`px-2 py-1 rounded-lg text-xs font-semibold shrink-0 transition cursor-pointer flex items-center gap-1 ${
+                              composerEmojiCategory === cat.id
+                                ? "bg-indigo-600 text-white shadow-2xs"
+                                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                            }`}
+                            title={cat.name}
+                          >
+                            <span>{cat.icon}</span>
+                            <span className="text-[10px] hidden sm:inline">{cat.name}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Emoji Grid */}
+                    <div className="grid grid-cols-7 gap-1.5 max-h-48 overflow-y-auto p-1 scrollbar-thin">
+                      {(composerEmojiSearch.trim()
+                        ? EXTENDED_EMOJIS.filter((e) => e.includes(composerEmojiSearch.trim()))
+                        : EMOJI_CATEGORIES.find((c) => c.id === composerEmojiCategory)?.emojis || EMOJI_CATEGORIES[0].emojis
+                      ).map((em, idx) => (
+                        <button
+                          key={idx}
+                          onClick={() => {
+                            setInputText((prev) => prev + em);
+                          }}
+                          className="p-1.5 text-lg hover:bg-indigo-50 rounded-xl hover:scale-125 transition flex items-center justify-center cursor-pointer active:scale-95"
+                          title={`Insert ${em}`}
+                        >
+                          {em}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1833,16 +2450,21 @@ function DeliveryStatusIndicator({
       );
     case "read":
       return (
-        <span className="flex items-center gap-0.5 text-sky-400" title="Read">
-          <CheckCheck className="w-3.5 h-3.5 stroke-[2.5] text-sky-400" />
+        <span className="flex items-center gap-0.5 text-blue-500 font-bold" title="Read by recipient">
+          <CheckCheck className="w-3.5 h-3.5 stroke-[2.5] text-blue-500" />
+        </span>
+      );
+    case "delivered":
+      return (
+        <span className="flex items-center gap-0.5 text-slate-400 opacity-80" title="Delivered">
+          <CheckCheck className="w-3.5 h-3.5" />
         </span>
       );
     case "sent":
-    case "delivered":
     default:
       return (
-        <span className="flex items-center gap-0.5 text-slate-400 opacity-80" title={currentStatus === "delivered" ? "Delivered" : "Sent"}>
-          <CheckCheck className="w-3.5 h-3.5" />
+        <span className="flex items-center gap-0.5 text-slate-400 opacity-80" title="Sent">
+          <Check className="w-3.5 h-3.5" />
         </span>
       );
   }
