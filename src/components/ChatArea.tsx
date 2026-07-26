@@ -1,21 +1,194 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap, Play, Pause, Volume2, VolumeX, Square, Disc } from "lucide-react";
+import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap, Play, Pause, Volume2, VolumeX, Square, Disc, Upload, Sliders, Pipette, Grid, Wallpaper, Link, RefreshCw } from "lucide-react";
 import { Chat, Message, User } from "../types";
+import { EmojiPickerPopover } from "./EmojiPickerPopover";
 
 export interface BackgroundPattern {
   id: string;
+  category: "pattern" | "color" | "wallpaper" | "custom";
   name: string;
   description: string;
-  containerBg: string;
-  patternCss: string;
-  previewClass: string;
+  containerBg?: string;
+  containerBgStyle?: React.CSSProperties;
+  patternCss?: string;
+  imageUrl?: string;
+  previewClass?: string;
   isDark: boolean;
 }
 
 export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
+  // 1. HD Wallpaper Images
+  {
+    id: "img-cosmic",
+    category: "wallpaper",
+    name: "Cosmic Nebula",
+    description: "Deep space starry cosmos wallpaper",
+    imageUrl: "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1200&q=80",
+    isDark: true,
+  },
+  {
+    id: "img-cyberpunk",
+    category: "wallpaper",
+    name: "Cyberpunk City",
+    description: "Vibrant neon night city streets",
+    imageUrl: "https://images.unsplash.com/photo-1519501025264-65ba15a82390?auto=format&fit=crop&w=1200&q=80",
+    isDark: true,
+  },
+  {
+    id: "img-nature",
+    category: "wallpaper",
+    name: "Pine Forest Mist",
+    description: "Serene misty evergreen mountain woods",
+    imageUrl: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=1200&q=80",
+    isDark: true,
+  },
+  {
+    id: "img-sunset",
+    category: "wallpaper",
+    name: "Mountain Sunset",
+    description: "Warm golden twilight over peaks",
+    imageUrl: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=1200&q=80",
+    isDark: true,
+  },
+  {
+    id: "img-waves",
+    category: "wallpaper",
+    name: "Gradient Waves",
+    description: "Modern vibrant pastel wave art",
+    imageUrl: "https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1200&q=80",
+    isDark: true,
+  },
+  {
+    id: "img-abstract",
+    category: "wallpaper",
+    name: "Neon Fluid Art",
+    description: "Abstract swirling neon paint glow",
+    imageUrl: "https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=1200&q=80",
+    isDark: true,
+  },
+  {
+    id: "img-beach",
+    category: "wallpaper",
+    name: "Tropical Beach",
+    description: "Turquoise ocean waves & white sand",
+    imageUrl: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80",
+    isDark: false,
+  },
+  {
+    id: "img-cozy",
+    category: "wallpaper",
+    name: "Cozy Cafe",
+    description: "Warm interior coffee shop ambiance",
+    imageUrl: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=80",
+    isDark: true,
+  },
+
+  // 2. Solid & Gradient Colors
+  {
+    id: "color-midnight",
+    category: "color",
+    name: "Midnight Black",
+    description: "Pure dark obsidian canvas",
+    containerBg: "bg-[#090d16]",
+    previewClass: "bg-[#090d16]",
+    isDark: true,
+  },
+  {
+    id: "color-slate",
+    category: "color",
+    name: "Slate Graphite",
+    description: "Cool charcoal slate gray background",
+    containerBg: "bg-[#1e293b]",
+    previewClass: "bg-[#1e293b]",
+    isDark: true,
+  },
+  {
+    id: "color-pure-white",
+    category: "color",
+    name: "Pure Minimal White",
+    description: "Crisp ultra-clean white canvas",
+    containerBg: "bg-white",
+    previewClass: "bg-white border border-slate-200",
+    isDark: false,
+  },
+  {
+    id: "color-cream",
+    category: "color",
+    name: "Soft Warm Cream",
+    description: "Gentle eye-friendly pastel cream",
+    containerBg: "bg-[#fefce8]",
+    previewClass: "bg-[#fefce8] border border-amber-200",
+    isDark: false,
+  },
+  {
+    id: "color-sunset",
+    category: "color",
+    name: "Sunset Glow",
+    description: "Rich orange to purple gradient",
+    containerBg: "bg-gradient-to-br from-orange-600 via-rose-600 to-purple-800",
+    previewClass: "bg-gradient-to-br from-orange-600 via-rose-600 to-purple-800",
+    isDark: true,
+  },
+  {
+    id: "color-indigo",
+    category: "color",
+    name: "Royal Indigo",
+    description: "Deep royal indigo to slate gradient",
+    containerBg: "bg-gradient-to-b from-indigo-950 via-slate-900 to-indigo-900",
+    previewClass: "bg-gradient-to-b from-indigo-950 via-slate-900 to-indigo-900",
+    isDark: true,
+  },
+  {
+    id: "color-emerald",
+    category: "color",
+    name: "Emerald Forest",
+    description: "Deep green emerald glow gradient",
+    containerBg: "bg-gradient-to-br from-emerald-950 via-teal-900 to-slate-950",
+    previewClass: "bg-gradient-to-br from-emerald-950 via-teal-900 to-slate-950",
+    isDark: true,
+  },
+  {
+    id: "color-cyber",
+    category: "color",
+    name: "Cyber Violet",
+    description: "Deep violet futuristic night",
+    containerBg: "bg-gradient-to-br from-slate-950 via-purple-950 to-indigo-950",
+    previewClass: "bg-gradient-to-br from-slate-950 via-purple-950 to-indigo-950",
+    isDark: true,
+  },
+  {
+    id: "color-ocean",
+    category: "color",
+    name: "Deep Ocean",
+    description: "Ocean abyss deep blue gradient",
+    containerBg: "bg-gradient-to-b from-blue-950 via-cyan-950 to-slate-950",
+    previewClass: "bg-gradient-to-b from-blue-950 via-cyan-950 to-slate-950",
+    isDark: true,
+  },
+  {
+    id: "color-rose",
+    category: "color",
+    name: "Rose Blush",
+    description: "Gentle soft pink rose gradient",
+    containerBg: "bg-gradient-to-br from-rose-50 via-pink-100 to-slate-100",
+    previewClass: "bg-gradient-to-br from-rose-50 via-pink-100 to-slate-100 border border-pink-200",
+    isDark: false,
+  },
+  {
+    id: "color-mint",
+    category: "color",
+    name: "Mint Refresh",
+    description: "Soft mint teal pastel gradient",
+    containerBg: "bg-gradient-to-br from-emerald-50 via-teal-50 to-slate-100",
+    previewClass: "bg-gradient-to-br from-emerald-50 via-teal-50 to-slate-100 border border-emerald-200",
+    isDark: false,
+  },
+
+  // 3. Grid & Dot Patterns
   {
     id: "dark-dots",
+    category: "pattern",
     name: "Dark Dot Matrix",
     description: "Subtle dark slate dot grid",
     containerBg: "bg-[#0b0f17]",
@@ -25,6 +198,7 @@ export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
   },
   {
     id: "cyber-grid",
+    category: "pattern",
     name: "Cyber Blueprint",
     description: "Deep blue tech grid mesh",
     containerBg: "bg-[#060b18]",
@@ -34,6 +208,7 @@ export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
   },
   {
     id: "emerald-matrix",
+    category: "pattern",
     name: "Emerald Matrix",
     description: "Dark emerald geometric grid",
     containerBg: "bg-[#04120f]",
@@ -43,6 +218,7 @@ export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
   },
   {
     id: "midnight-mesh",
+    category: "pattern",
     name: "Midnight Mesh",
     description: "Dark indigo mesh with radial focus",
     containerBg: "bg-[#090914]",
@@ -52,6 +228,7 @@ export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
   },
   {
     id: "abstract-charcoal",
+    category: "pattern",
     name: "Abstract Charcoal",
     description: "Minimalist dark slate texture",
     containerBg: "bg-[#111827]",
@@ -61,12 +238,29 @@ export const BACKGROUND_PATTERNS: BackgroundPattern[] = [
   },
   {
     id: "default-light",
-    name: "Default Light",
+    category: "pattern",
+    name: "Default Light Dots",
     description: "Classic light workspace canvas",
     containerBg: "bg-slate-100",
     patternCss: "bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:16px_16px] opacity-[0.03]",
     previewClass: "bg-slate-100 bg-[radial-gradient(#000_1px,transparent_1px)] [background-size:8px_8px]",
     isDark: false,
+  },
+
+  // 4. Custom Options
+  {
+    id: "custom-img",
+    category: "custom",
+    name: "Custom Wallpaper",
+    description: "Your uploaded or linked background image",
+    isDark: true,
+  },
+  {
+    id: "custom-color",
+    category: "custom",
+    name: "Custom Color",
+    description: "Your chosen custom background color",
+    isDark: true,
   },
 ];
 
@@ -654,7 +848,16 @@ export default function ChatArea({
   const [showBgSelector, setShowBgSelector] = useState(false);
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [bgPatternId, setBgPatternId] = useState<string>(
-    () => localStorage.getItem("aether_chat_bg") || "dark-dots"
+    () => localStorage.getItem("aether_chat_bg") || "img-cosmic"
+  );
+  const [customBgImage, setCustomBgImage] = useState<string>(
+    () => localStorage.getItem("aether_chat_custom_bg_img") || "https://images.unsplash.com/photo-1506703719100-a0f3a48c0f86?auto=format&fit=crop&w=1200&q=80"
+  );
+  const [customBgColor, setCustomBgColor] = useState<string>(
+    () => localStorage.getItem("aether_chat_custom_bg_color") || "#090d16"
+  );
+  const [bgOverlayOpacity, setBgOverlayOpacity] = useState<number>(
+    () => Number(localStorage.getItem("aether_chat_bg_overlay") || "30")
   );
   const me = users.find((u) => u.id === "user-me");
   const [readReceiptsEnabled, setReadReceiptsEnabled] = useState<boolean>(() => {
@@ -728,6 +931,31 @@ export default function ChatArea({
   };
 
   const activePattern = BACKGROUND_PATTERNS.find((p) => p.id === bgPatternId) || BACKGROUND_PATTERNS[0];
+
+  let bgContainerStyle: React.CSSProperties = {};
+  let isWallpaperOrCustomImage = false;
+
+  if (bgPatternId === "custom-img" && customBgImage) {
+    isWallpaperOrCustomImage = true;
+    bgContainerStyle = {
+      backgroundImage: `url(${customBgImage})`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+      backgroundRepeat: "no-repeat",
+    };
+  } else if (bgPatternId === "custom-color" && customBgColor) {
+    bgContainerStyle = {
+      backgroundColor: customBgColor,
+    };
+  } else if (activePattern.category === "wallpaper" && activePattern.imageUrl) {
+    isWallpaperOrCustomImage = true;
+    bgContainerStyle = {
+      backgroundImage: `url(${activePattern.imageUrl})`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+      backgroundRepeat: "no-repeat",
+    };
+  }
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const recordingTimerRef = useRef<any>(null);
@@ -1325,6 +1553,21 @@ export default function ChatArea({
             setBgPatternId(id);
             localStorage.setItem("aether_chat_bg", id);
           }}
+          customBgImage={customBgImage}
+          onCustomBgImageChange={(url) => {
+            setCustomBgImage(url);
+            localStorage.setItem("aether_chat_custom_bg_img", url);
+          }}
+          customBgColor={customBgColor}
+          onCustomBgColorChange={(color) => {
+            setCustomBgColor(color);
+            localStorage.setItem("aether_chat_custom_bg_color", color);
+          }}
+          bgOverlayOpacity={bgOverlayOpacity}
+          onBgOverlayOpacityChange={(opacity) => {
+            setBgOverlayOpacity(opacity);
+            localStorage.setItem("aether_chat_bg_overlay", opacity.toString());
+          }}
           onClose={() => setShowBgSelector(false)}
         />
       )}
@@ -1341,11 +1584,23 @@ export default function ChatArea({
 
       {/* Messages Pane Container */}
       <div
-        className="flex-1 overflow-y-auto px-6 py-4 space-y-4 relative scrollbar-thin transition-all duration-300"
-        style={{ background: "var(--chat-window-bg, #f8fafc)" }}
+        className={`flex-1 overflow-y-auto px-6 py-4 space-y-4 relative scrollbar-thin transition-all duration-300 ${
+          activePattern.containerBg || ""
+        }`}
+        style={bgContainerStyle}
       >
-        {/* Wallpapers background textures */}
-        <div className={`absolute inset-0 pointer-events-none transition-all duration-300 ${activePattern.patternCss}`} />
+        {/* Dark Overlay for Wallpapers/Custom Photos to guarantee high message contrast */}
+        {isWallpaperOrCustomImage && (
+          <div
+            className="absolute inset-0 pointer-events-none transition-opacity duration-300 z-0 bg-black"
+            style={{ opacity: bgOverlayOpacity / 100 }}
+          />
+        )}
+
+        {/* Pattern CSS background texture */}
+        {activePattern.category === "pattern" && activePattern.patternCss && (
+          <div className={`absolute inset-0 pointer-events-none transition-all duration-300 ${activePattern.patternCss}`} />
+        )}
 
         {/* Queued Messages Sync Banner */}
         {messages.some((m) => m.status === "pending" || m.status === "queued" || m.status === "offline") && (
@@ -2126,84 +2381,12 @@ export default function ChatArea({
                   <Smile className="w-5 h-5" />
                 </button>
 
-                {/* Composer Emoji Picker Panel */}
+                {/* Composer Emoji Picker Panel using emoji-picker-react */}
                 {showComposerEmojiPicker && (
-                  <div
-                    id="composer-emoji-picker-panel"
-                    className="absolute bottom-12 left-0 z-40 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 w-80 max-w-[90vw] animate-slide-up flex flex-col gap-2"
-                  >
-                    <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-                      <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
-                        <Smile className="w-4 h-4 text-indigo-600" /> Emoji Picker
-                      </span>
-                      <button
-                        onClick={() => setShowComposerEmojiPicker(false)}
-                        className="text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition cursor-pointer"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* Emoji Search Input */}
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
-                      <input
-                        type="text"
-                        placeholder="Search 200+ emojis..."
-                        value={composerEmojiSearch}
-                        onChange={(e) => setComposerEmojiSearch(e.target.value)}
-                        className="w-full pl-8 pr-7 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-indigo-500 font-medium"
-                      />
-                      {composerEmojiSearch && (
-                        <button
-                          onClick={() => setComposerEmojiSearch("")}
-                          className="absolute right-2 top-2 text-slate-400 hover:text-slate-600 text-[10px]"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Category Tabs */}
-                    {!composerEmojiSearch && (
-                      <div className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-slate-100 scrollbar-none">
-                        {EMOJI_CATEGORIES.map((cat) => (
-                          <button
-                            key={cat.id}
-                            onClick={() => setComposerEmojiCategory(cat.id)}
-                            className={`px-2 py-1 rounded-lg text-xs font-semibold shrink-0 transition cursor-pointer flex items-center gap-1 ${
-                              composerEmojiCategory === cat.id
-                                ? "bg-indigo-600 text-white shadow-2xs"
-                                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                            }`}
-                            title={cat.name}
-                          >
-                            <span>{cat.icon}</span>
-                            <span className="text-[10px] hidden sm:inline">{cat.name}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Emoji Grid */}
-                    <div className="grid grid-cols-7 gap-1.5 max-h-48 overflow-y-auto p-1 scrollbar-thin">
-                      {(composerEmojiSearch.trim()
-                        ? EXTENDED_EMOJIS.filter((e) => e.includes(composerEmojiSearch.trim()))
-                        : EMOJI_CATEGORIES.find((c) => c.id === composerEmojiCategory)?.emojis || EMOJI_CATEGORIES[0].emojis
-                      ).map((em, idx) => (
-                        <button
-                          key={idx}
-                          onClick={() => {
-                            setInputText((prev) => prev + em);
-                          }}
-                          className="p-1.5 text-lg hover:bg-indigo-50 rounded-xl hover:scale-125 transition flex items-center justify-center cursor-pointer active:scale-95"
-                          title={`Insert ${em}`}
-                        >
-                          {em}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <EmojiPickerPopover
+                    onEmojiSelect={(emoji) => setInputText((prev) => prev + emoji)}
+                    onClose={() => setShowComposerEmojiPicker(false)}
+                  />
                 )}
               </div>
 
@@ -2473,64 +2656,314 @@ function DeliveryStatusIndicator({
 interface ChatBackgroundSelectorProps {
   selectedPatternId: string;
   onSelectPattern: (id: string) => void;
+  customBgImage: string;
+  onCustomBgImageChange: (url: string) => void;
+  customBgColor: string;
+  onCustomBgColorChange: (color: string) => void;
+  bgOverlayOpacity: number;
+  onBgOverlayOpacityChange: (opacity: number) => void;
   onClose: () => void;
 }
 
-function ChatBackgroundSelector({ selectedPatternId, onSelectPattern, onClose }: ChatBackgroundSelectorProps) {
+function ChatBackgroundSelector({
+  selectedPatternId,
+  onSelectPattern,
+  customBgImage,
+  onCustomBgImageChange,
+  customBgColor,
+  onCustomBgColorChange,
+  bgOverlayOpacity,
+  onBgOverlayOpacityChange,
+  onClose,
+}: ChatBackgroundSelectorProps) {
+  const [activeTab, setActiveTab] = useState<"wallpaper" | "color" | "pattern" | "custom">("wallpaper");
+  const [tempUrlInput, setTempUrlInput] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const filteredOptions = BACKGROUND_PATTERNS.filter((p) => p.category === activeTab);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 8 * 1024 * 1024) {
+        alert("Image file is too large. Please select an image smaller than 8MB.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const result = event.target?.result as string;
+        if (result) {
+          onCustomBgImageChange(result);
+          onSelectPattern("custom-img");
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleApplyUrl = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (tempUrlInput.trim()) {
+      onCustomBgImageChange(tempUrlInput.trim());
+      onSelectPattern("custom-img");
+      setTempUrlInput("");
+    }
+  };
+
   return (
-    <div id="chat-background-selector-bar" className="bg-white border-b border-slate-200 px-6 py-3.5 animate-slide-down shadow-sm">
-      <div className="flex items-center justify-between mb-3">
+    <div
+      id="chat-background-selector-bar"
+      className="bg-white border-b border-slate-200 px-6 py-4 animate-slide-down shadow-md z-20"
+    >
+      {/* Selector Header */}
+      <div className="flex items-center justify-between mb-3.5 pb-2 border-b border-slate-100">
         <div className="flex items-center gap-2">
-          <Palette className="w-4 h-4 text-indigo-600" />
-          <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-            Custom Chat Background
-          </h4>
-          <span className="text-[10px] bg-slate-100 text-slate-500 font-semibold px-2 py-0.5 rounded-full">
-            Abstract Dark & Light Patterns
-          </span>
+          <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+            <Palette className="w-4 h-4" />
+          </div>
+          <div>
+            <h4 className="text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+              Chat Background & Wallpapers
+            </h4>
+            <p className="text-[10px] text-slate-400 font-medium">
+              Customize wall images, solid colors, tech grids or upload custom photo
+            </p>
+          </div>
         </div>
+
         <button
           id="chat-bg-selector-close"
           onClick={onClose}
-          className="text-xs text-slate-400 hover:text-slate-700 font-bold p-1 rounded hover:bg-slate-100 transition"
+          className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+          title="Close background settings"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
-        {BACKGROUND_PATTERNS.map((pattern) => {
-          const isSelected = pattern.id === selectedPatternId;
-          return (
+      {/* Category Tabs */}
+      <div className="flex items-center gap-1.5 mb-3.5 overflow-x-auto pb-1 scrollbar-none">
+        <button
+          id="chat-bg-tab-wallpaper"
+          onClick={() => setActiveTab("wallpaper")}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            activeTab === "wallpaper"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          }`}
+        >
+          <Wallpaper className="w-3.5 h-3.5" /> HD Wallpapers
+        </button>
+        <button
+          id="chat-bg-tab-color"
+          onClick={() => setActiveTab("color")}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            activeTab === "color"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          }`}
+        >
+          <Pipette className="w-3.5 h-3.5" /> Colors & Gradients
+        </button>
+        <button
+          id="chat-bg-tab-pattern"
+          onClick={() => setActiveTab("pattern")}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            activeTab === "pattern"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          }`}
+        >
+          <Grid className="w-3.5 h-3.5" /> Patterns & Grids
+        </button>
+        <button
+          id="chat-bg-tab-custom"
+          onClick={() => setActiveTab("custom")}
+          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shrink-0 ${
+            activeTab === "custom"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+          }`}
+        >
+          <Sliders className="w-3.5 h-3.5" /> Custom Upload & Hex
+        </button>
+      </div>
+
+      {/* Preset Grid for Wallpapers, Colors, and Patterns */}
+      {activeTab !== "custom" && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2.5 max-h-48 overflow-y-auto p-1 scrollbar-thin">
+          {filteredOptions.map((pattern) => {
+            const isSelected = pattern.id === selectedPatternId;
+            return (
+              <button
+                key={pattern.id}
+                id={`bg-pattern-opt-${pattern.id}`}
+                onClick={() => onSelectPattern(pattern.id)}
+                className={`flex flex-col items-start text-left p-2 rounded-xl border transition relative overflow-hidden group cursor-pointer ${
+                  isSelected
+                    ? "border-indigo-600 bg-indigo-50/40 ring-2 ring-indigo-500/20"
+                    : "border-slate-200 hover:border-slate-300 bg-slate-50/50 hover:bg-slate-100"
+                }`}
+              >
+                {/* Thumbnail Preview Box */}
+                <div
+                  className={`w-full h-14 rounded-lg mb-2 relative overflow-hidden border ${
+                    pattern.isDark ? "border-slate-800" : "border-slate-200"
+                  } ${pattern.previewClass || ""}`}
+                  style={
+                    pattern.category === "wallpaper" && pattern.imageUrl
+                      ? {
+                          backgroundImage: `url(${pattern.imageUrl})`,
+                          backgroundSize: "cover",
+                          backgroundPosition: "center",
+                        }
+                      : undefined
+                  }
+                >
+                  {/* Pattern Overlay Preview */}
+                  {pattern.category === "pattern" && pattern.patternCss && (
+                    <div className={`absolute inset-0 ${pattern.patternCss}`} />
+                  )}
+
+                  {isSelected && (
+                    <div className="absolute top-1 right-1 bg-indigo-600 text-white p-0.5 rounded-full shadow-md z-10">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </div>
+                  )}
+                </div>
+
+                <span
+                  className={`text-xs font-bold truncate w-full ${
+                    isSelected ? "text-indigo-900 font-extrabold" : "text-slate-800"
+                  }`}
+                >
+                  {pattern.name}
+                </span>
+                <span className="text-[9px] text-slate-400 line-clamp-1 font-medium">
+                  {pattern.description}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Custom Tab Options */}
+      {activeTab === "custom" && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+          {/* Custom Upload Image */}
+          <div className="space-y-2 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
+              <Upload className="w-3.5 h-3.5 text-indigo-600" /> Upload Image File
+            </label>
+            <p className="text-[10px] text-slate-400">Select any JPG/PNG from your computer or device</p>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
             <button
-              key={pattern.id}
-              id={`bg-pattern-opt-${pattern.id}`}
-              onClick={() => onSelectPattern(pattern.id)}
-              className={`flex flex-col items-start text-left p-2 rounded-xl border transition relative overflow-hidden group ${
-                isSelected
-                  ? "border-indigo-600 bg-indigo-50/30 ring-2 ring-indigo-500/20"
-                  : "border-slate-200 hover:border-slate-300 bg-slate-50/50 hover:bg-slate-50"
-              }`}
+              id="btn-upload-custom-wallpaper"
+              onClick={() => fileInputRef.current?.click()}
+              className="w-full py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs rounded-xl border border-indigo-200 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
             >
-              {/* Pattern Thumbnail Box */}
-              <div className={`w-full h-12 rounded-lg mb-2 relative overflow-hidden border ${pattern.isDark ? "border-slate-800" : "border-slate-200"} ${pattern.previewClass}`}>
-                {isSelected && (
-                  <div className="absolute top-1 right-1 bg-indigo-600 text-white p-0.5 rounded-full shadow">
-                    <Check className="w-3 h-3 stroke-[3]" />
-                  </div>
+              <Upload className="w-4 h-4" /> Choose Local Photo
+            </button>
+
+            {selectedPatternId === "custom-img" && (
+              <div className="mt-2 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded-lg border border-emerald-200 flex items-center gap-1">
+                <Check className="w-3 h-3" /> Custom Wallpaper Active
+              </div>
+            )}
+          </div>
+
+          {/* Custom Image URL */}
+          <div className="space-y-2 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
+              <Link className="w-3.5 h-3.5 text-indigo-600" /> Image Web Link URL
+            </label>
+            <p className="text-[10px] text-slate-400">Paste any public web image address</p>
+
+            <form onSubmit={handleApplyUrl} className="flex gap-1.5">
+              <input
+                id="input-custom-bg-url"
+                type="text"
+                placeholder="https://..."
+                value={tempUrlInput}
+                onChange={(e) => setTempUrlInput(e.target.value)}
+                className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                id="btn-apply-custom-bg-url"
+                type="submit"
+                disabled={!tempUrlInput.trim()}
+                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs rounded-lg transition cursor-pointer shrink-0"
+              >
+                Apply
+              </button>
+            </form>
+          </div>
+
+          {/* Custom Hex Color & Dimming */}
+          <div className="space-y-3 bg-white p-3 rounded-xl border border-slate-200 shadow-2xs">
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5 uppercase tracking-wider">
+                <Pipette className="w-3.5 h-3.5 text-indigo-600" /> Custom Solid Hex Color
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="picker-custom-bg-color"
+                  type="color"
+                  value={customBgColor}
+                  onChange={(e) => {
+                    onCustomBgColorChange(e.target.value);
+                    onSelectPattern("custom-color");
+                  }}
+                  className="w-8 h-8 rounded-lg cursor-pointer border-0 p-0 bg-transparent"
+                />
+                <input
+                  id="input-custom-bg-color-hex"
+                  type="text"
+                  value={customBgColor}
+                  onChange={(e) => {
+                    onCustomBgColorChange(e.target.value);
+                    onSelectPattern("custom-color");
+                  }}
+                  className="w-24 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-bold text-slate-800"
+                />
+                {selectedPatternId === "custom-color" && (
+                  <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-2 py-1 rounded">
+                    Active
+                  </span>
                 )}
               </div>
+            </div>
 
-              <span className={`text-xs font-bold truncate w-full ${isSelected ? "text-indigo-900" : "text-slate-800"}`}>
-                {pattern.name}
-              </span>
-              <span className="text-[9px] text-slate-400 line-clamp-1">
-                {pattern.description}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+            {/* Dark Overlay Slider */}
+            <div className="space-y-1 pt-1 border-t border-slate-100">
+              <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                <span className="flex items-center gap-1">
+                  <Sliders className="w-3 h-3 text-slate-500" /> Wallpaper Dark Dimming
+                </span>
+                <span className="text-indigo-600">{bgOverlayOpacity}%</span>
+              </div>
+              <input
+                id="slider-bg-overlay-opacity"
+                type="range"
+                min="0"
+                max="85"
+                step="5"
+                value={bgOverlayOpacity}
+                onChange={(e) => onBgOverlayOpacityChange(Number(e.target.value))}
+                className="w-full accent-indigo-600 cursor-pointer"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
