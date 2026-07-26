@@ -551,8 +551,11 @@ function VoiceMessagePlayer({ msg, isMe }: { msg: Message; isMe: boolean }) {
   const [currentTime, setCurrentTime] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [hoverSeekSec, setHoverSeekSec] = useState<number | null>(null);
+  const [hoverSeekX, setHoverSeekX] = useState<number>(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const simulateTimerRef = useRef<any>(null);
+  const waveformRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (msg.duration) {
@@ -635,7 +638,7 @@ function VoiceMessagePlayer({ msg, isMe }: { msg: Message; isMe: boolean }) {
   }, []);
 
   const changeSpeed = () => {
-    const rates = [1, 1.5, 2];
+    const rates = [1, 1.25, 1.5, 2];
     const nextRate = rates[(rates.indexOf(playbackRate) + 1) % rates.length];
     setPlaybackRate(nextRate);
     if (audioRef.current) {
@@ -649,62 +652,162 @@ function VoiceMessagePlayer({ msg, isMe }: { msg: Message; isMe: boolean }) {
     return `${m}:${s.toString().padStart(2, "0")}`;
   };
 
-  const progressPct = durationSec > 0 ? Math.min(100, (currentTime / durationSec) * 100) : 0;
-  const barHeights = [35, 65, 45, 85, 60, 95, 75, 50, 90, 70, 40, 80, 55, 100, 45, 65, 85, 55];
+  const totalDuration = durationSec > 0 ? durationSec : 8;
+  const progressPct = Math.min(100, (currentTime / totalDuration) * 100);
+
+  // Dynamic bar heights for rich waveform
+  const barHeights = [
+    30, 55, 40, 75, 90, 60, 45, 80, 100, 65,
+    35, 85, 70, 95, 50, 40, 80, 60, 85, 45,
+    70, 90, 55, 35
+  ];
+
+  const handleWaveformSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!waveformRef.current) return;
+    const rect = waveformRef.current.getBoundingClientRect();
+    const clickX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const seekPct = clickX / rect.width;
+    const seekTime = seekPct * totalDuration;
+
+    setCurrentTime(seekTime);
+    if (audioRef.current) {
+      audioRef.current.currentTime = seekTime;
+    }
+  };
+
+  const handleWaveformMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!waveformRef.current) return;
+    const rect = waveformRef.current.getBoundingClientRect();
+    const clickX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+    const seekPct = clickX / rect.width;
+    setHoverSeekSec(seekPct * totalDuration);
+    setHoverSeekX(clickX);
+  };
+
+  const handleWaveformMouseLeave = () => {
+    setHoverSeekSec(null);
+  };
 
   return (
     <div
-      className={`p-3 rounded-2xl border flex flex-col gap-2 min-w-[240px] max-w-[280px] shadow-2xs ${
-        isMe ? "bg-white/10 border-white/20 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
+      className={`p-3 rounded-2xl border flex flex-col gap-2.5 min-w-[250px] max-w-[300px] shadow-xs select-none ${
+        isMe
+          ? "bg-white/10 border-white/20 text-white"
+          : "bg-slate-50 border-slate-200 text-slate-800"
       }`}
     >
       <div className="flex items-center gap-3">
+        {/* Play/Pause Button */}
         <button
           id={`play-voice-btn-${msg.id}`}
           onClick={togglePlay}
-          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 shadow-md cursor-pointer ${
-            isMe ? "bg-white text-indigo-700 hover:bg-slate-100" : "bg-indigo-600 text-white hover:bg-indigo-700"
+          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all duration-150 active:scale-90 shadow-md cursor-pointer ${
+            isMe
+              ? "bg-white text-indigo-700 hover:bg-slate-100 ring-2 ring-white/30"
+              : "bg-indigo-600 text-white hover:bg-indigo-700 ring-2 ring-indigo-400/30"
           }`}
-          title={isPlaying ? "Pause voice message" : "Play voice message"}
+          title={isPlaying ? "Pause voice note" : "Play voice note"}
         >
-          {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+          {isPlaying ? (
+            <Pause className="w-4.5 h-4.5 fill-current" />
+          ) : (
+            <Play className="w-4.5 h-4.5 fill-current ml-0.5" />
+          )}
         </button>
 
-        <div className="flex-1 flex flex-col gap-1 min-w-0">
-          <div className="flex items-center gap-0.5 h-6 w-full items-end overflow-hidden px-1">
+        <div className="flex-1 flex flex-col gap-1.5 min-w-0">
+          {/* Waveform & Seeking Container */}
+          <div
+            ref={waveformRef}
+            onClick={handleWaveformSeek}
+            onMouseMove={handleWaveformMouseMove}
+            onMouseLeave={handleWaveformMouseLeave}
+            className="relative h-8 w-full flex items-end gap-[2px] cursor-pointer group py-1 px-0.5"
+            title="Click to seek audio position"
+          >
+            {/* Hover timestamp tooltip */}
+            {hoverSeekSec !== null && (
+              <div
+                className="absolute -top-6 -translate-x-1/2 bg-slate-900 text-white text-[9px] font-mono px-1.5 py-0.5 rounded shadow z-10 pointer-events-none"
+                style={{ left: `${hoverSeekX}px` }}
+              >
+                {formatTime(hoverSeekSec)}
+              </div>
+            )}
+
+            {/* Waveform Frequency Bars */}
             {barHeights.map((h, i) => {
-              const isPast = (i / barHeights.length) * 100 <= progressPct;
+              const barPct = (i / barHeights.length) * 100;
+              const isPast = barPct <= progressPct;
+
+              // Equalizer bouncing factor when playing
+              let heightPct = h;
+              if (isPlaying) {
+                const phase = (i * 0.7 + currentTime * 10) % 3.14;
+                heightPct = Math.max(25, Math.min(100, h * (0.6 + 0.5 * Math.sin(phase))));
+              }
+
               return (
                 <div
                   key={i}
-                  className={`flex-1 rounded-full transition-all duration-150 ${
+                  className={`flex-1 rounded-full transition-all duration-100 ${
                     isPast
                       ? isMe
-                        ? "bg-white"
-                        : "bg-indigo-600"
+                        ? "bg-white shadow-2xs"
+                        : "bg-indigo-600 shadow-2xs"
                       : isMe
-                      ? "bg-white/30"
-                      : "bg-slate-300"
-                  } ${isPlaying ? "animate-pulse" : ""}`}
+                      ? "bg-white/30 hover:bg-white/50"
+                      : "bg-slate-300 hover:bg-slate-400"
+                  }`}
                   style={{
-                    height: `${Math.max(20, h * (isPlaying ? (i % 2 === 0 ? 1 : 0.6) : 1))}%`,
+                    height: `${heightPct}%`,
                   }}
                 />
               );
             })}
           </div>
 
-          <div className="flex items-center justify-between text-[10px] font-mono font-bold opacity-80 px-1">
-            <span>
-              {formatTime(currentTime)} / {msg.duration || formatTime(durationSec || 8)}
+          {/* Progress Bar Track with Scrubber */}
+          <div
+            onClick={handleWaveformSeek}
+            className="relative w-full h-1.5 rounded-full overflow-visible bg-current/15 cursor-pointer group/track"
+            title="Drag or click to seek audio duration"
+          >
+            {/* Filled Progress Track */}
+            <div
+              className={`h-full rounded-full transition-all duration-75 relative ${
+                isMe ? "bg-white" : "bg-indigo-600"
+              }`}
+              style={{ width: `${progressPct}%` }}
+            >
+              {/* Glowing Scrubber Thumb */}
+              <div
+                className={`absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3 h-3 rounded-full shadow-md border transition-transform group-hover/track:scale-125 ${
+                  isMe
+                    ? "bg-white border-indigo-600 ring-2 ring-white/50"
+                    : "bg-indigo-600 border-white ring-2 ring-indigo-400/50"
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Audio Duration & Playback Speed Controls */}
+          <div className="flex items-center justify-between text-[10px] font-mono font-extrabold opacity-90 px-0.5 pt-0.5">
+            <span className="flex items-center gap-1">
+              <span>{formatTime(currentTime)}</span>
+              <span className="opacity-50">/</span>
+              <span className="opacity-70">{msg.duration || formatTime(totalDuration)}</span>
             </span>
+
             <button
               id={`speed-btn-${msg.id}`}
               onClick={changeSpeed}
-              className={`px-1.5 py-0.2 rounded text-[9px] font-sans font-extrabold uppercase border transition cursor-pointer ${
-                isMe ? "border-white/30 hover:bg-white/20 text-white" : "border-slate-300 hover:bg-slate-200 text-slate-700"
+              className={`px-1.5 py-0.2 rounded text-[9px] font-sans font-extrabold border transition cursor-pointer active:scale-95 ${
+                isMe
+                  ? "border-white/40 hover:bg-white/20 text-white"
+                  : "border-slate-300 hover:bg-slate-200 text-slate-800"
               }`}
-              title="Toggle playback speed"
+              title="Change playback speed (1x, 1.25x, 1.5x, 2x)"
             >
               {playbackRate}x
             </button>
@@ -712,12 +815,13 @@ function VoiceMessagePlayer({ msg, isMe }: { msg: Message; isMe: boolean }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-[9px] font-medium border-t pt-1.5 border-current/10 opacity-75">
+      {/* Footer Info */}
+      <div className="flex items-center justify-between text-[9px] font-semibold border-t pt-1.5 border-current/15 opacity-80">
         <span className="truncate flex items-center gap-1">
-          <Mic className="w-3 h-3 text-indigo-400 shrink-0" />
+          <Mic className={`w-3 h-3 shrink-0 ${isMe ? "text-indigo-200" : "text-indigo-600"}`} />
           <span className="truncate">{msg.fileName || "voice_note.webm"}</span>
         </span>
-        {msg.fileSize && <span>{msg.fileSize}</span>}
+        {msg.fileSize && <span className="font-mono text-[9px]">{msg.fileSize}</span>}
       </div>
     </div>
   );
