@@ -948,30 +948,6 @@ app.post("/api/audio/upload", (req, res) => {
 });
 
 // Flush/sync queued messages
-app.get("/api/messages/pending-queue", (req, res) => {
-  const pending = MESSAGES.filter(
-    (m) => m.status === "pending" || m.status === "queued" || m.status === "offline"
-  ).map((m) => {
-    const chat = CHATS.find((c) => c.id === m.chatId);
-    let recipientName = chat ? chat.name : "Chat";
-    let avatarColor = chat ? chat.avatarColor : "bg-emerald-600";
-    if (chat && chat.type === "one-to-one") {
-      const otherId = chat.participants.find((p) => p !== "user-me");
-      const otherUser = USERS.find((u) => u.id === otherId);
-      if (otherUser) {
-        recipientName = otherUser.name;
-        avatarColor = otherUser.avatarColor;
-      }
-    }
-    return {
-      ...m,
-      chatName: chat ? chat.name : "Chat",
-      recipientName,
-      avatarColor,
-    };
-  });
-  res.json(pending);
-});
 
 app.post("/api/messages/flush-queue", (req, res) => {
   let flushedCount = 0;
