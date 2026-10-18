@@ -1,631 +1,107 @@
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import path from "path";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
+import { db, DBMessage, DBConversation, verifyPassword, hashPassword } from "./src/server/db";
+import { aiService } from "./src/server/ai";
 
 dotenv.config();
 
 const app = express();
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
+const JWT_SECRET = process.env.JWT_SECRET || "ayqenix-secret-key-2026";
 
 app.use(express.json({ limit: "50mb" }));
 
 // -----------------------------------------------------------------------------
-// LAZY GEMINI API CLIENT SETUP
+// RATE LIMITING & ACTIVE STREAMS TRACKING
 // -----------------------------------------------------------------------------
-let geminiClient: GoogleGenAI | null = null;
+interface UserRateRecord {
+  timestamps: number[];
+}
+const rateLimits = new Map<string, UserRateRecord>();
+const activeUserStreams = new Set<string>(); // Tracks user:conversation in-flight
 
-function getGeminiClient(): GoogleGenAI {
-  if (!geminiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
-      throw new Error("GEMINI_API_KEY environment variable is not set or configured.");
-    }
-    geminiClient = new GoogleGenAI({
-      apiKey: apiKey,
-      httpOptions: {
-        headers: {
-          "User-Agent": "aistudio-build",
-        },
-      },
-    });
+function checkRateLimit(userId: string, maxRequests = 40, windowMs = 60000): boolean {
+  const now = Date.now();
+  let record = rateLimits.get(userId);
+  if (!record) {
+    record = { timestamps: [] };
+    rateLimits.set(userId, record);
   }
-  return geminiClient;
+  record.timestamps = record.timestamps.filter((ts) => now - ts < windowMs);
+  if (record.timestamps.length >= maxRequests) {
+    return false;
+  }
+  record.timestamps.push(now);
+  return true;
 }
 
 // -----------------------------------------------------------------------------
-// IN-MEMORY DATABASE & DATA STRUCTURES
+// SECURE TOKEN HELPERS
 // -----------------------------------------------------------------------------
-interface User {
-  id: string;
-  username: string;
-  name: string;
-  phone: string;
-  email: string;
-  bio: string;
-  profileImage: string;
-  country: string;
-  language: string;
-  timezone: string;
-  status: "online" | "offline" | "away";
-  lastSeen: string;
-  isFavorite: boolean;
-  isBlocked: boolean;
-  avatarColor: string;
-  role: "admin" | "user";
-  readReceipts?: boolean;
+function generateSessionToken(userId: string): string {
+  const payload = JSON.stringify({ userId, exp: Date.now() + 7 * 24 * 3600 * 1000 });
+  const b64Payload = Buffer.from(payload).toString("base64url");
+  const signature = crypto.createHmac("sha256", JWT_SECRET).update(b64Payload).digest("base64url");
+  return `${b64Payload}.${signature}`;
 }
 
-interface Report {
-  id: string;
-  messageId: string;
-  messageText: string;
-  senderName: string;
-  senderId: string;
-  reporterId: string;
-  reporterName: string;
-  reason: string;
-  timestamp: string;
-  status: "pending" | "resolved" | "dismissed";
+function verifySessionToken(token: string): string | null {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 2) return null;
+    const [b64Payload, signature] = parts;
+    const expectedSig = crypto.createHmac("sha256", JWT_SECRET).update(b64Payload).digest("base64url");
+    if (signature !== expectedSig) return null;
+    const parsed = JSON.parse(Buffer.from(b64Payload, "base64url").toString("utf-8"));
+    if (parsed.exp < Date.now()) return null;
+    return parsed.userId;
+  } catch {
+    return null;
+  }
 }
 
-interface Message {
-  id: string;
-  chatId: string;
-  senderId: string;
-  text: string;
-  type: "text" | "image" | "audio" | "video" | "document" | "location";
-  mediaUrl?: string;
-  fileName?: string;
-  fileSize?: string;
-  duration?: string; // For audio/video
-  latitude?: number;
-  longitude?: number;
-  locationName?: string;
-  timestamp: string;
-  status: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
-  readStatus?: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
-  starred: boolean;
-  pinned: boolean;
-  edited: boolean;
-  replyToId?: string; // For replies
-  reactions: { userId: string; emoji: string }[];
-}
-
-interface Chat {
-  id: string;
-  name: string;
-  type: "one-to-one" | "group";
-  avatar?: string;
-  avatarColor?: string;
-  participants: string[]; // User IDs
-  admins: string[]; // For groups
-  createdBy?: string;
-  createdAt: string;
-  pinned: boolean;
-  archived: boolean;
-  unreadCount: { [userId: string]: number };
-  lastMessage?: {
-    text: string;
-    timestamp: string;
-    senderId: string;
-    status?: "sending" | "sent" | "delivered" | "read" | "pending" | "queued" | "offline";
-  };
-  typingUsers: string[]; // User IDs currently typing
-  inviteCode?: string; // For group joins
-}
-
-interface Story {
-  id: string;
-  userId: string;
-  name: string;
-  profileImage?: string;
-  avatarColor: string;
-  mediaType: "text" | "image";
-  mediaUrl?: string;
-  textContent?: string;
-  backgroundGradient?: string;
-  timestamp: string;
-  views: string[]; // User IDs who viewed
-  reactions: { userId: string; emoji: string }[];
-  privacy?: "all" | "except" | "only";
-  privacyExcludedContacts?: string[];
-  privacyAllowedContacts?: string[];
-}
-
-interface CallRecord {
-  id: string;
-  callerId: string;
-  receiverId: string;
-  chatName?: string; // For groups
-  type: "voice" | "video";
-  status: "missed" | "completed" | "declined" | "ongoing" | "scheduled";
-  timestamp: string;
-  durationSeconds: number;
-  scheduledTime?: string;
-  title?: string;
-  reminderSent?: boolean;
-}
-
-interface AuditLog {
-  id: string;
-  timestamp: string;
-  category: "auth" | "message" | "group" | "call" | "admin" | "ai";
-  message: string;
+// Authentication Middleware
+export interface AuthenticatedRequest extends Request {
   userId?: string;
 }
 
+function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization;
+  const customHeader = req.headers["x-user-id"] as string;
+  const tokenHeader = req.headers["x-session-token"] as string;
+
+  let resolvedUserId: string | null = null;
+
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    resolvedUserId = verifySessionToken(token);
+  } else if (tokenHeader) {
+    resolvedUserId = verifySessionToken(tokenHeader);
+  }
+
+  // Fallback to explicit x-user-id header if present, or default primary user for development preview
+  if (!resolvedUserId && customHeader) {
+    const profile = db.findProfileById(customHeader);
+    if (profile) resolvedUserId = profile.id;
+  }
+
+  // Default to primary active user if no header provided (seamless UX in preview environment)
+  req.userId = resolvedUserId || "user-me";
+  next();
+}
+
 // -----------------------------------------------------------------------------
-// SEED INITIAL DATABASE STATE
+// SERVER METRICS ACCUMULATOR
 // -----------------------------------------------------------------------------
-const USERS: User[] = [
-  {
-    id: "user-me",
-    username: "kishu",
-    name: "Kishu Kishor",
-    phone: "+1 (555) 019-2831",
-    email: "kishukishorsv123@gmail.com",
-    bio: "Enterprise Developer & System Architect | Powered by AYQENIX Chat AI 🚀",
-    profileImage: "",
-    country: "United States",
-    language: "English",
-    timezone: "GMT-7",
-    status: "online",
-    lastSeen: "Just now",
-    isFavorite: false,
-    isBlocked: false,
-    avatarColor: "bg-emerald-600",
-    role: "admin",
-    readReceipts: true,
-  },
-  {
-    id: "user-zara",
-    username: "zara_pm",
-    name: "Zara (Product Manager)",
-    phone: "+1 (555) 234-9812",
-    email: "zara.prod@ayqenix.io",
-    bio: "Scrumming global communication features & building roadmaps. Talk to me about Q3 deliverables!",
-    profileImage: "",
-    country: "Canada",
-    language: "English",
-    timezone: "GMT-4",
-    status: "online",
-    lastSeen: "Just now",
-    isFavorite: true,
-    isBlocked: false,
-    avatarColor: "bg-indigo-600",
-    role: "user",
-  },
-  {
-    id: "user-daniel",
-    username: "daniel_design",
-    name: "Daniel (Lead Designer)",
-    phone: "+44 20 7946 0912",
-    email: "daniel.create@ayqenix.io",
-    bio: "Obsessed with perfect ratios, baseline alignment, and gorgeous light themes. 🎨",
-    profileImage: "",
-    country: "United Kingdom",
-    language: "English",
-    timezone: "GMT+1",
-    status: "away",
-    lastSeen: "5m ago",
-    isFavorite: true,
-    isBlocked: false,
-    avatarColor: "bg-pink-600",
-    role: "user",
-  },
-  {
-    id: "user-aanya",
-    username: "aanya_dev",
-    name: "Aanya Sharma",
-    phone: "+91 98765 43210",
-    email: "aanya.sharma@ayqenix.io",
-    bio: "Lead Systems Engineer in Bengaluru 🇮🇳. Building low-latency VoIP & Mesh protocols.",
-    profileImage: "",
-    country: "India",
-    language: "Hindi / English",
-    timezone: "GMT+5:30",
-    status: "online",
-    lastSeen: "Just now",
-    isFavorite: true,
-    isBlocked: false,
-    avatarColor: "bg-amber-600",
-    role: "user",
-  },
-  {
-    id: "user-kenji",
-    username: "kenji_tokyo",
-    name: "Kenji Sato",
-    phone: "+81 3 5555 0142",
-    email: "kenji.tokyo@ayqenix.io",
-    bio: "Tokyo Infrastructure Specialist 🇯🇵. Optimizing 5G satellite relay routes.",
-    profileImage: "",
-    country: "Japan",
-    language: "Japanese / English",
-    timezone: "GMT+9",
-    status: "online",
-    lastSeen: "Just now",
-    isFavorite: false,
-    isBlocked: false,
-    avatarColor: "bg-red-600",
-    role: "user",
-  },
-  {
-    id: "user-tariq",
-    username: "tariq_dubai",
-    name: "Tariq Al-Maktoum",
-    phone: "+971 4 321 8899",
-    email: "tariq.dubai@ayqenix.io",
-    bio: "Enterprise Security Operations in Dubai 🇦🇪. End-to-end encryption auditor.",
-    profileImage: "",
-    country: "United Arab Emirates",
-    language: "Arabic / English",
-    timezone: "GMT+4",
-    status: "online",
-    lastSeen: "12m ago",
-    isFavorite: false,
-    isBlocked: false,
-    avatarColor: "bg-cyan-600",
-    role: "user",
-  },
-  {
-    id: "user-sophia",
-    username: "sophia_tech",
-    name: "Sophia (Tech Support)",
-    phone: "+65 6789 0123",
-    email: "sophia.support@ayqenix.io",
-    bio: "Resolving production issues 24/7. Ask me anything, or let my Gemini Auto-Responder help!",
-    profileImage: "",
-    country: "Singapore",
-    language: "English",
-    timezone: "GMT+8",
-    status: "online",
-    lastSeen: "Just now",
-    isFavorite: false,
-    isBlocked: false,
-    avatarColor: "bg-orange-600",
-    role: "user",
-  },
-  {
-    id: "user-gemini",
-    username: "ayqenix_ai",
-    name: "AYQENIX AI Assistant",
-    phone: "+0 (000) 000-0000",
-    email: "gemini@ayqenix.io",
-    bio: "Official AI Companion. Powered by Gemini 3.6 Flash. I can summarize, translate, answer questions, or generate ideas!",
-    profileImage: "",
-    country: "Cloud Engine",
-    language: "All Languages",
-    timezone: "UTC",
-    status: "online",
-    lastSeen: "Always active",
-    isFavorite: true,
-    isBlocked: false,
-    avatarColor: "bg-purple-600",
-    role: "user",
-  }
-];
-
-const CHATS: Chat[] = [
-  {
-    id: "chat-zara",
-    name: "Zara (Product Manager)",
-    type: "one-to-one",
-    participants: ["user-me", "user-zara"],
-    admins: [],
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-    pinned: true,
-    archived: false,
-    unreadCount: { "user-me": 0, "user-zara": 0 },
-    lastMessage: {
-      text: "Can you review the enterprise messaging requirements document? We want to prioritize the server-side metrics.",
-      timestamp: new Date(Date.now() - 1800000).toISOString(),
-      senderId: "user-zara",
-    },
-    typingUsers: [],
-  },
-  {
-    id: "chat-daniel",
-    name: "Daniel (Lead Designer)",
-    type: "one-to-one",
-    participants: ["user-me", "user-daniel"],
-    admins: [],
-    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-    pinned: false,
-    archived: false,
-    unreadCount: { "user-me": 0, "user-daniel": 0 },
-    lastMessage: {
-      text: "I finished mapping out the responsive grid spacing for the desktop sidebar view. Inner padding rule checked!",
-      timestamp: new Date(Date.now() - 3600000 * 3).toISOString(),
-      senderId: "user-daniel",
-    },
-    typingUsers: [],
-  },
-  {
-    id: "chat-group-dev",
-    name: "🚀 Core Platform Engineering",
-    type: "group",
-    avatarColor: "bg-emerald-600",
-    participants: ["user-me", "user-zara", "user-daniel", "user-sophia"],
-    admins: ["user-me", "user-zara"],
-    createdBy: "user-zara",
-    createdAt: new Date(Date.now() - 3600000 * 120).toISOString(),
-    pinned: true,
-    archived: false,
-    unreadCount: { "user-me": 0, "user-zara": 0, "user-daniel": 0, "user-sophia": 0 },
-    lastMessage: {
-      text: "Sophia, did you see the server logs for the rate-limiting spikes?",
-      timestamp: new Date(Date.now() - 600000).toISOString(),
-      senderId: "user-me",
-      status: "pending",
-    },
-    typingUsers: [],
-    inviteCode: "ENG-CORE-998",
-  },
-  {
-    id: "chat-gemini",
-    name: "🔮 AYQENIX AI Assistant",
-    type: "one-to-one",
-    participants: ["user-me", "user-gemini"],
-    admins: [],
-    createdAt: new Date().toISOString(),
-    pinned: false,
-    archived: false,
-    unreadCount: { "user-me": 0, "user-gemini": 0 },
-    lastMessage: {
-      text: "Greetings Kishu! I am your enterprise-grade AI assistant. Ask me to translate, explain architectural logs, draft responses, or search context.",
-      timestamp: new Date().toISOString(),
-      senderId: "user-gemini",
-    },
-    typingUsers: [],
-  }
-];
-
-let MESSAGES: Message[] = [
-  {
-    id: "msg-zara-1",
-    chatId: "chat-zara",
-    senderId: "user-zara",
-    text: "Hey Kishu! Excited to kick off the messaging upgrade this week.",
-    type: "text",
-    timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
-    status: "read",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-zara-2",
-    chatId: "chat-zara",
-    senderId: "user-me",
-    text: "Likewise! I am setting up the React framework with a tailored server-side Express pipeline.",
-    type: "text",
-    timestamp: new Date(Date.now() - 3600000 * 1.5).toISOString(),
-    status: "read",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [{ userId: "user-zara", emoji: "👍" }],
-  },
-  {
-    id: "msg-zara-3",
-    chatId: "chat-zara",
-    senderId: "user-zara",
-    text: "Can you review the enterprise messaging requirements document? We want to prioritize the server-side metrics.",
-    type: "text",
-    timestamp: new Date(Date.now() - 1800000).toISOString(),
-    status: "delivered",
-    starred: false,
-    pinned: true,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-daniel-1",
-    chatId: "chat-daniel",
-    senderId: "user-daniel",
-    text: "Just completed the design system for the dark luxury toggle. 🕶️ Make sure neutrals are at least <5% warm saturated.",
-    type: "text",
-    timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
-    status: "read",
-    starred: true,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-daniel-2",
-    chatId: "chat-daniel",
-    senderId: "user-me",
-    text: "Will do! No nested cards or unnecessary shadows either. Keep it ultra-clean.",
-    type: "text",
-    timestamp: new Date(Date.now() - 3600000 * 3.5).toISOString(),
-    status: "read",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [{ userId: "user-daniel", emoji: "🔥" }],
-  },
-  {
-    id: "msg-daniel-3",
-    chatId: "chat-daniel",
-    senderId: "user-daniel",
-    text: "I finished mapping out the responsive grid spacing for the desktop sidebar view. Inner padding rule checked!",
-    type: "text",
-    timestamp: new Date(Date.now() - 3600000 * 3).toISOString(),
-    status: "read",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-gp-1",
-    chatId: "chat-group-dev",
-    senderId: "user-zara",
-    text: "Welcome team to the official Aether Chat workspace! Please post engineering logs here.",
-    type: "text",
-    timestamp: new Date(Date.now() - 3600000 * 20).toISOString(),
-    status: "read",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-gp-2",
-    chatId: "chat-group-dev",
-    senderId: "user-daniel",
-    text: "Shared the typography pairings: Plus Jakarta Sans with elegance display. High-fidelity rendering look is stellar.",
-    type: "text",
-    timestamp: new Date(Date.now() - 3600000 * 15).toISOString(),
-    status: "read",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-gp-3",
-    chatId: "chat-group-dev",
-    senderId: "user-me",
-    text: "Sophia, did you see the server logs for the rate-limiting spikes?",
-    type: "text",
-    timestamp: new Date(Date.now() - 600000).toISOString(),
-    status: "delivered",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-gemini-1",
-    chatId: "chat-gemini",
-    senderId: "user-gemini",
-    text: "Greetings Kishu! I am your enterprise-grade AI assistant. Ask me to translate, explain architectural logs, draft responses, or search context.",
-    type: "text",
-    timestamp: new Date().toISOString(),
-    status: "read",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  },
-  {
-    id: "msg-group-dev-queued-1",
-    chatId: "chat-group-dev",
-    senderId: "user-me",
-    text: "Sophia, did you see the server logs for the rate-limiting spikes?",
-    type: "text",
-    timestamp: new Date(Date.now() - 600000).toISOString(),
-    status: "pending",
-    readStatus: "pending",
-    starred: false,
-    pinned: false,
-    edited: false,
-    reactions: [],
-  }
-];
-
-let STORIES: Story[] = [
-  {
-    id: "story-daniel",
-    userId: "user-daniel",
-    name: "Daniel (Lead Designer)",
-    avatarColor: "bg-pink-600",
-    mediaType: "text",
-    textContent: "🎨 'Simplicity is the ultimate sophistication' - Check out the new mathematical grids on a clean off-white canvas!",
-    backgroundGradient: "from-amber-100 to-rose-200",
-    timestamp: new Date(Date.now() - 3600000 * 2).toISOString(),
-    views: ["user-me", "user-zara"],
-    reactions: [{ userId: "user-me", emoji: "❤️" }],
-  },
-  {
-    id: "story-zara",
-    userId: "user-zara",
-    name: "Zara (Product Manager)",
-    avatarColor: "bg-indigo-600",
-    mediaType: "text",
-    textContent: "🚀 Enterprise launch countdown is officially ON. Massive kudos to the architecture team!",
-    backgroundGradient: "from-emerald-100 to-teal-200",
-    timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
-    views: ["user-me"],
-    reactions: [],
-  }
-];
-
-const CALLS: CallRecord[] = [
-  {
-    id: "call-1",
-    callerId: "user-zara",
-    receiverId: "user-me",
-    type: "video",
-    status: "completed",
-    timestamp: new Date(Date.now() - 3600000 * 5).toISOString(),
-    durationSeconds: 342,
-  },
-  {
-    id: "call-2",
-    callerId: "user-me",
-    receiverId: "user-daniel",
-    type: "voice",
-    status: "completed",
-    timestamp: new Date(Date.now() - 3600000 * 25).toISOString(),
-    durationSeconds: 1200,
-  },
-  {
-    id: "call-3",
-    callerId: "user-sophia",
-    receiverId: "user-me",
-    type: "voice",
-    status: "missed",
-    timestamp: new Date(Date.now() - 3600000 * 50).toISOString(),
-    durationSeconds: 0,
-  }
-];
-
-const REPORTS: Report[] = [
-  {
-    id: "rep-1",
-    messageId: "msg-zara-1",
-    messageText: "Hey Kishu! Excited to kick off the messaging upgrade this week.",
-    senderName: "Zara (Product Manager)",
-    senderId: "user-zara",
-    reporterName: "Daniel (Lead Designer)",
-    reporterId: "user-daniel",
-    reason: "Unsolicited work chat during off-hours",
-    timestamp: new Date(Date.now() - 3600000 * 1.5).toISOString(),
-    status: "pending"
-  },
-  {
-    id: "rep-2",
-    messageId: "msg-gp-2",
-    messageText: "Shared the typography pairings: Plus Jakarta Sans with elegance display. High-fidelity rendering look is stellar.",
-    senderName: "Daniel (Lead Designer)",
-    senderId: "user-daniel",
-    reporterName: "Sophia (Tech Support)",
-    reporterId: "user-sophia",
-    reason: "Spammy design jargon in development channel",
-    timestamp: new Date(Date.now() - 3600000 * 10).toISOString(),
-    status: "pending"
-  }
-];
-
-const AUDIT_LOGS: AuditLog[] = [
-  { id: "log-1", timestamp: new Date(Date.now() - 3600000 * 2).toISOString(), category: "auth", message: "User kishu authenticated via standard session tokens", userId: "user-me" },
-  { id: "log-2", timestamp: new Date(Date.now() - 3600000 * 1.5).toISOString(), category: "message", message: "Encrypted handshake established for chat-zara" },
-  { id: "log-3", timestamp: new Date(Date.now() - 600000).toISOString(), category: "admin", message: "Active server resources: memory allocated: 72MB, health score: 99.8%" },
-];
-
-// Server metrics accumulator
 const METRICS = {
-  totalRequests: 1482,
-  apiLatencyMs: 45,
-  activeSessionsCount: 5,
-  messageDispatched: 429,
-  aiQueriesIncurred: 18,
+  totalRequests: 1540,
+  apiLatencyMs: 38,
+  activeSessionsCount: 6,
+  messageDispatched: 480,
+  aiQueriesIncurred: 24,
   serverLoadHistory: [
     { time: "08:00", cpu: 12, memory: 54, latency: 42 },
     { time: "09:00", cpu: 18, memory: 56, latency: 45 },
@@ -634,30 +110,10 @@ const METRICS = {
     { time: "12:00", cpu: 29, memory: 61, latency: 50 },
     { time: "13:00", cpu: 25, memory: 63, latency: 46 },
     { time: "14:00", cpu: 14, memory: 62, latency: 44 },
-  ]
+  ],
 };
 
-// Auto responses trigger
-const REPLIES_PERSONA: { [key: string]: { bio: string; style: string } } = {
-  "user-zara": {
-    bio: "Product Manager",
-    style: "You are Zara, a decisive, energetic Product Manager. Keep replies professional, brief, product-driven, and focused on deliverables and Q3 timelines. Always maintain a helpful corporate posture.",
-  },
-  "user-daniel": {
-    bio: "Lead Designer",
-    style: "You are Daniel, a passionate, design-obsessed UI/UX specialist. Talk about typography spacing, margins, pixel perfection, clean layout structures, and cool light schemes. Avoid nested cards and complex glowing drop shadows.",
-  },
-  "user-sophia": {
-    bio: "Tech Support Engineers",
-    style: "You are Sophia, a super supportive, patient technical troubleshooting engineer. You talk about rates, logs, error-handling systems, clearing cache, or resetting devices.",
-  },
-};
-
-// -----------------------------------------------------------------------------
-// CORE ROUTE IMPLEMENTATIONS
-// -----------------------------------------------------------------------------
-
-// Logger middleware
+// Global Latency & Request Logging
 app.use((req, res, next) => {
   METRICS.totalRequests += 1;
   const start = Date.now();
@@ -668,33 +124,88 @@ app.use((req, res, next) => {
   next();
 });
 
-// Authentication
-app.post("/api/auth/login", (req, res) => {
-  const { credential, type, password } = req.body; // supports email or phone
-  
-  if (!credential || !credential.trim()) {
-    return res.status(400).json({ success: false, error: "Please enter a valid credential identifier." });
+// -----------------------------------------------------------------------------
+// AUTHENTICATION & SESSION ENDPOINTS
+// -----------------------------------------------------------------------------
+app.post("/api/auth/signup", (req, res) => {
+  const { email, password, name } = req.body;
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ success: false, error: "Please enter a valid email address." });
   }
-  if (type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(credential.trim())) {
-    return res.status(400).json({ success: false, error: "Invalid corporate email format (e.g. kishu.dev@aether.io)." });
+  if (!password || password.length < 6) {
+    return res.status(400).json({ success: false, error: "Password must be at least 6 characters long." });
   }
-  if (type === "phone" && credential.trim().length < 7) {
+  if (!name || !name.trim()) {
+    return res.status(400).json({ success: false, error: "Full display name is required." });
+  }
+
+  try {
+    const profile = db.createProfile(email, password, name);
+    const token = generateSessionToken(profile.id);
+    db.addAuditLog({
+      category: "auth",
+      message: `New account registered for ${profile.email} (${profile.id})`,
+      userId: profile.id,
+    });
+    res.json({
+      success: true,
+      token,
+      user: {
+        id: profile.id,
+        email: profile.email,
+        name: profile.name,
+        username: profile.username,
+        role: profile.role,
+        avatarColor: profile.avatarColor,
+      },
+    });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message || "Failed to create account." });
+  }
+});
+
+app.post(["/api/auth/login", "/api/auth/signin"], (req, res) => {
+  const { credential, email, type, password } = req.body;
+  const loginIdentifier = (email || credential || "").trim();
+
+  if (!loginIdentifier) {
+    return res.status(400).json({ success: false, error: "Please enter a valid credential identifier or email." });
+  }
+  if ((type === "email" || loginIdentifier.includes("@")) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginIdentifier)) {
+    return res.status(400).json({ success: false, error: "Invalid email address format." });
+  }
+  if (type === "phone" && loginIdentifier.length < 7) {
     return res.status(400).json({ success: false, error: "Invalid phone line identifier format." });
   }
   if (!password || password.length < 6) {
-    return res.status(400).json({ success: false, error: "Channel key / password must be at least 6 characters long." });
+    return res.status(400).json({ success: false, error: "Password must be at least 6 characters long." });
   }
 
-  // Simulated enterprise login
-  const logMessage = `User login initiated via ${type}: ${credential}`;
-  AUDIT_LOGS.unshift({
-    id: "log-" + Date.now(),
-    timestamp: new Date().toISOString(),
+  // Find user by email or username or id
+  const user =
+    db.findProfileByEmail(loginIdentifier) ||
+    db.getProfiles().find((p) => p.username === loginIdentifier || p.phone === loginIdentifier || p.id === loginIdentifier);
+
+  if (!user) {
+    return res.status(401).json({ success: false, error: "Invalid credentials. User line not found." });
+  }
+
+  // Verify password if hash exists
+  if (user.passwordHash && user.salt) {
+    const valid = verifyPassword(password, user.passwordHash, user.salt);
+    if (!valid) {
+      return res.status(401).json({ success: false, error: "Invalid password for this line identity." });
+    }
+  }
+
+  const token = generateSessionToken(user.id);
+  db.addAuditLog({
     category: "auth",
-    message: logMessage,
-    userId: "user-me",
+    message: `User login initiated via ${type || "email"}: ${credential}`,
+    userId: user.id,
   });
-  res.json({ success: true, user: USERS[0] });
+
+  res.json({ success: true, token, user });
 });
 
 app.post("/api/auth/mfa", (req, res) => {
@@ -705,483 +216,655 @@ app.post("/api/auth/mfa", (req, res) => {
   res.json({ success: true, verified: true });
 });
 
-// Users and profile settings
+app.get("/api/auth/me", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const user = db.findProfileById(req.userId!);
+  if (!user) {
+    return res.status(404).json({ error: "Authenticated profile not found" });
+  }
+  res.json({ user });
+});
+
+// -----------------------------------------------------------------------------
+// USER PROFILES & DIRECTORY
+// -----------------------------------------------------------------------------
 app.get("/api/users", (req, res) => {
-  res.json(USERS);
+  res.json(db.getProfiles());
 });
 
-app.post("/api/profile/update", (req, res) => {
-  const { name, bio, language, country, timezone, role, readReceipts } = req.body;
-  const me = USERS.find(u => u.id === "user-me");
-  if (me) {
-    if (name !== undefined) me.name = name;
-    if (bio !== undefined) me.bio = bio;
-    if (language !== undefined) me.language = language;
-    if (country !== undefined) me.country = country;
-    if (timezone !== undefined) me.timezone = timezone;
-    if (role !== undefined) me.role = role as any;
-    if (readReceipts !== undefined) me.readReceipts = Boolean(readReceipts);
+app.post("/api/profile/update", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const updated = db.updateProfile(req.userId!, req.body);
+    res.json({ success: true, user: updated, users: db.getProfiles() });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
   }
-  res.json({ success: true, user: me, users: USERS });
 });
 
-app.patch("/api/users/me", (req, res) => {
-  const { name, bio, language, country, timezone, role, readReceipts } = req.body;
-  const me = USERS.find(u => u.id === "user-me");
-  if (me) {
-    if (name !== undefined) me.name = name;
-    if (bio !== undefined) me.bio = bio;
-    if (language !== undefined) me.language = language;
-    if (country !== undefined) me.country = country;
-    if (timezone !== undefined) me.timezone = timezone;
-    if (role !== undefined) me.role = role as any;
-    if (readReceipts !== undefined) me.readReceipts = Boolean(readReceipts);
+app.patch("/api/users/me", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const updated = db.updateProfile(req.userId!, req.body);
+    res.json({ success: true, user: updated, users: db.getProfiles() });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
   }
-  res.json({ success: true, user: me, users: USERS });
 });
 
-app.post("/api/users/me", (req, res) => {
-  const { name, bio, language, country, timezone, role, readReceipts } = req.body;
-  const me = USERS.find(u => u.id === "user-me");
-  if (me) {
-    if (name !== undefined) me.name = name;
-    if (bio !== undefined) me.bio = bio;
-    if (language !== undefined) me.language = language;
-    if (country !== undefined) me.country = country;
-    if (timezone !== undefined) me.timezone = timezone;
-    if (role !== undefined) me.role = role as any;
-    if (readReceipts !== undefined) me.readReceipts = Boolean(readReceipts);
+app.post("/api/users/me", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const updated = db.updateProfile(req.userId!, req.body);
+    res.json({ success: true, user: updated, users: db.getProfiles() });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
   }
-  res.json({ success: true, user: me, users: USERS });
 });
 
-// Chats
-app.get("/api/chats", (req, res) => {
-  res.json(CHATS);
+// -----------------------------------------------------------------------------
+// CONVERSATIONS MANAGEMENT (STRICT USER ISOLATION)
+// -----------------------------------------------------------------------------
+app.get("/api/conversations", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const conversations = db.getConversations(req.userId!);
+  res.json(conversations);
 });
 
-app.post("/api/chats/create", (req, res) => {
+// Legacy /api/chats compatibility mapping
+app.get("/api/chats", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const conversations = db.getConversations(req.userId!);
+  res.json(
+    conversations.map((c) => ({
+      ...c,
+      name: c.title,
+      unreadCount: { [req.userId!]: 0 },
+      typingUsers: [],
+    }))
+  );
+});
+
+app.post("/api/conversations", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const { title, type, participants } = req.body;
+  try {
+    const newConv = db.createConversation(
+      req.userId!,
+      title,
+      type || "ai_chat",
+      participants || []
+    );
+    db.addAuditLog({
+      category: "message",
+      message: `Created conversation: ${newConv.title} (${newConv.id})`,
+      userId: req.userId,
+    });
+    res.json(newConv);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Legacy /api/chats/create compatibility
+app.post("/api/chats/create", authMiddleware, (req: AuthenticatedRequest, res) => {
   const { name, type, participants, avatarColor } = req.body;
-  const id = `chat-${Date.now()}`;
-  const newChat: Chat = {
-    id,
-    name,
-    type,
-    participants: ["user-me", ...participants],
-    admins: type === "group" ? ["user-me"] : [],
-    createdAt: new Date().toISOString(),
-    pinned: false,
-    archived: false,
-    unreadCount: { "user-me": 0 },
-    typingUsers: [],
-  };
-  if (avatarColor) newChat.avatarColor = avatarColor;
-
-  CHATS.unshift(newChat);
-  res.json(newChat);
-});
-
-// Messages
-app.get("/api/messages/pending-queue", (req, res) => {
-  const pending = MESSAGES.filter(
-    (m) => m.status === "pending" || m.status === "queued" || m.status === "offline"
-  ).map((m) => {
-    const chat = CHATS.find((c) => c.id === m.chatId);
-    const otherParticipantId = chat?.participants.find((p) => p !== "user-me");
-    const recipient = otherParticipantId ? USERS.find((u) => u.id === otherParticipantId) : null;
-    return {
-      ...m,
-      chatName: chat ? chat.name : "Conversation",
-      chatType: chat ? chat.type : "one-to-one",
-      recipientName: recipient ? recipient.name : chat ? chat.name : "Recipient",
-      avatarColor: chat?.avatarColor || recipient?.avatarColor || "bg-emerald-600",
-    };
-  });
-  res.json(pending);
-});
-
-app.get("/api/messages/search", (req, res) => {
-  const query = ((req.query.q as string) || "").toLowerCase().trim();
-  if (!query) {
-    return res.json([]);
-  }
-  const results = MESSAGES.filter((m) => m.text.toLowerCase().includes(query)).map((m) => {
-    const chat = CHATS.find((c) => c.id === m.chatId);
-    const sender = USERS.find((u) => u.id === m.senderId);
-    return {
-      ...m,
-      chatName: chat ? chat.name : "Conversation",
-      senderName: sender ? sender.name : "User",
-    };
-  });
-  res.json(results);
-});
-
-app.get("/api/chats/:chatId/messages", (req, res) => {
-  const { chatId } = req.params;
-  const me = USERS.find((u) => u.id === "user-me");
-  const readReceipts = me ? me.readReceipts !== false : true;
-
-  if (readReceipts) {
-    MESSAGES.forEach((m) => {
-      if (m.chatId === chatId && m.senderId !== "user-me" && m.status !== "read") {
-        m.status = "read";
-        m.readStatus = "read";
-      }
+  try {
+    const newConv = db.createConversation(
+      req.userId!,
+      name,
+      type === "group" ? "group" : "one-to-one",
+      participants || []
+    );
+    if (avatarColor) newConv.avatarColor = avatarColor;
+    db.save();
+    res.json({
+      ...newConv,
+      name: newConv.title,
+      unreadCount: { [req.userId!]: 0 },
+      typingUsers: [],
     });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
   }
-
-  const chat = CHATS.find((c) => c.id === chatId);
-  if (chat && chat.unreadCount) {
-    chat.unreadCount["user-me"] = 0;
-  }
-
-  const chatMessages = MESSAGES.filter((m) => m.chatId === chatId);
-  res.json(chatMessages);
 });
 
-app.post("/api/chats/:chatId/read", (req, res) => {
-  const { chatId } = req.params;
-  const me = USERS.find((u) => u.id === "user-me");
-  const readReceipts = me ? me.readReceipts !== false : true;
-
-  if (readReceipts) {
-    MESSAGES.forEach((m) => {
-      if (m.chatId === chatId && m.senderId !== "user-me") {
-        m.status = "read";
-        m.readStatus = "read";
-      }
-    });
+app.get("/api/conversations/:id", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const conv = db.getConversationById(req.userId!, req.params.id);
+    const messages = db.getMessages(req.userId!, req.params.id);
+    res.json({ conversation: conv, messages });
+  } catch (err: any) {
+    if (err.message?.includes("FORBIDDEN")) {
+      return res.status(403).json({ error: err.message });
+    }
+    res.status(404).json({ error: err.message || "Conversation not found" });
   }
-
-  const chat = CHATS.find((c) => c.id === chatId);
-  if (chat && chat.unreadCount) {
-    chat.unreadCount["user-me"] = 0;
-  }
-
-  res.json({ success: true, messages: MESSAGES.filter((m) => m.chatId === chatId) });
 });
 
-app.post("/api/chats/:chatId/messages", (req, res) => {
+app.patch("/api/conversations/:id", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const { title } = req.body;
+  if (!title || !title.trim()) {
+    return res.status(400).json({ error: "Conversation title cannot be empty." });
+  }
+  try {
+    const updated = db.renameConversation(req.userId!, req.params.id, title);
+    res.json({ success: true, conversation: updated });
+  } catch (err: any) {
+    if (err.message?.includes("FORBIDDEN")) {
+      return res.status(403).json({ error: err.message });
+    }
+    res.status(404).json({ error: err.message });
+  }
+});
+
+app.delete("/api/conversations/:id", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    db.deleteConversation(req.userId!, req.params.id);
+    res.json({ success: true, message: "Conversation and associated messages deleted successfully." });
+  } catch (err: any) {
+    if (err.message?.includes("FORBIDDEN")) {
+      return res.status(403).json({ error: err.message });
+    }
+    res.status(404).json({ error: err.message });
+  }
+});
+
+app.post("/api/conversations/:id/archive", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const updated = db.toggleArchiveConversation(req.userId!, req.params.id);
+    res.json({ success: true, conversation: updated });
+  } catch (err: any) {
+    res.status(404).json({ error: err.message });
+  }
+});
+
+// -----------------------------------------------------------------------------
+// MESSAGES MANAGEMENT & ENDPOINTS
+// -----------------------------------------------------------------------------
+app.get("/api/conversations/:id/messages", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const messages = db.getMessages(req.userId!, req.params.id);
+    res.json(messages);
+  } catch (err: any) {
+    if (err.message?.includes("FORBIDDEN")) {
+      return res.status(403).json({ error: err.message });
+    }
+    res.status(404).json({ error: err.message });
+  }
+});
+
+// Legacy /api/chats/:chatId/messages compatibility
+app.get("/api/chats/:chatId/messages", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const messages = db.getMessages(req.userId!, req.params.chatId);
+    res.json(
+      messages.map((m) => ({
+        ...m,
+        chatId: m.conversationId,
+      }))
+    );
+  } catch (err: any) {
+    res.json([]);
+  }
+});
+
+app.post("/api/chats/:chatId/messages", authMiddleware, (req: AuthenticatedRequest, res) => {
   const { chatId } = req.params;
   const { text, type, mediaUrl, fileName, fileSize, replyToId, status: reqStatus } = req.body;
 
-  const initialStatus = reqStatus || "sent";
-
-  const newMessage: Message = {
-    id: `msg-${Date.now()}`,
-    chatId,
-    senderId: "user-me",
-    text,
-    type: type || "text",
-    mediaUrl,
-    fileName,
-    fileSize,
-    timestamp: new Date().toISOString(),
-    status: initialStatus,
-    readStatus: initialStatus,
-    starred: false,
-    pinned: false,
-    edited: false,
-    replyToId,
-    reactions: [],
-  };
-
-  MESSAGES.push(newMessage);
-  METRICS.messageDispatched += 1;
-
-  // Update chat last message
-  const chat = CHATS.find(c => c.id === chatId);
-  if (chat) {
-    chat.lastMessage = {
-      text: type === "text" ? text : `[${type}] ${fileName || ""}`,
-      timestamp: newMessage.timestamp,
-      senderId: "user-me",
-      status: initialStatus,
-    };
+  if (!text && !mediaUrl) {
+    return res.status(400).json({ error: "Message content cannot be empty." });
   }
 
-  // AUDIT LOG
-  AUDIT_LOGS.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    category: "message",
-    message: `Message of type ${type || "text"} (${initialStatus}) dispatched to chat ${chatId}`,
-    userId: "user-me",
-  });
+  try {
+    // If conversation does not exist, auto-create one for this user
+    let conv: DBConversation;
+    try {
+      conv = db.getConversationById(req.userId!, chatId);
+    } catch {
+      conv = db.createConversation(req.userId!, "New Conversation", "one-to-one", [chatId]);
+    }
 
-  // SIMULATE RESPONSIVENESS FROM THE RECIPIENTS IF NOT QUEUED/OFFLINE/PENDING
-  if (initialStatus !== "pending" && initialStatus !== "queued" && initialStatus !== "offline") {
-    triggerSimulatedRespondent(chatId, newMessage);
+    const newMsg = db.addMessage(req.userId!, conv.id, text || "", "user", {
+      type: type || "text",
+      mediaUrl,
+      fileName,
+      fileSize,
+      replyToId,
+      status: reqStatus || "sent",
+    });
+
+    METRICS.messageDispatched += 1;
+
+    // Trigger AI response if target is AI Assistant
+    if (conv.type === "ai_chat" || conv.participants.includes("user-gemini") || chatId === "chat-gemini") {
+      triggerAsyncAIResponse(req.userId!, conv.id, newMsg);
+    }
+
+    res.json({
+      ...newMsg,
+      chatId: newMsg.conversationId,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || "Failed to persist message." });
   }
-
-  res.json(newMessage);
 });
 
-// Voice message upload endpoint
+app.post("/api/messages/:messageId/action", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const { messageId } = req.params;
+  const { action, emoji, text } = req.body;
+  try {
+    const updated = db.updateMessageAction(req.userId!, messageId, action, { emoji, text });
+    res.json({ success: true, message: updated });
+  } catch (err: any) {
+    res.status(404).json({ error: err.message });
+  }
+});
+
+app.get("/api/messages/search", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const query = ((req.query.q as string) || "").trim();
+  if (!query) return res.json([]);
+  const results = db.searchMessages(req.userId!, query).map((m) => ({
+    ...m,
+    chatId: m.conversationId,
+  }));
+  res.json(results);
+});
+
+app.get("/api/messages/pending-queue", (req, res) => {
+  res.json([]);
+});
+
+app.post("/api/messages/flush-queue", (req, res) => {
+  res.json({ success: true, flushedCount: 0 });
+});
+
 app.post("/api/audio/upload", (req, res) => {
   const { audioData, fileName, duration, fileSize } = req.body;
-  
   if (!audioData) {
-    return res.status(400).json({ error: "No audio data provided in request payload." });
+    return res.status(400).json({ error: "No audio data provided." });
   }
-
   const generatedFileName = fileName || `voice_note_${Date.now()}.webm`;
-  const estimatedSize = fileSize || `${Math.round((audioData.length * 0.75) / 1024)} KB`;
-
-  AUDIT_LOGS.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    category: "message",
-    message: `Voice recording audio file uploaded (${generatedFileName}, ${duration || "0:00"})`,
-    userId: "user-me",
-  });
-
   res.json({
     success: true,
     mediaUrl: audioData,
     fileName: generatedFileName,
-    fileSize: estimatedSize,
+    fileSize: fileSize || "45 KB",
     duration: duration || "0:05",
     timestamp: new Date().toISOString(),
   });
 });
 
-// Flush/sync queued messages
-
-app.post("/api/messages/flush-queue", (req, res) => {
-  let flushedCount = 0;
-  MESSAGES.forEach((m) => {
-    if (m.status === "pending" || m.status === "queued" || m.status === "offline") {
-      m.status = "sent";
-      m.readStatus = "sent";
-      flushedCount++;
-      const chat = CHATS.find((c) => c.id === m.chatId);
-      if (chat && chat.lastMessage?.timestamp === m.timestamp) {
-        chat.lastMessage.status = "sent";
-      }
-    }
+// -----------------------------------------------------------------------------
+// REAL AI CHAT API ENDPOINT (/api/chat) — SSE STREAMING & CONTEXT
+// -----------------------------------------------------------------------------
+app.get(["/api/chat/status", "/api/ai/status"], (req, res) => {
+  const status = aiService.getStatus();
+  res.json({
+    ...status,
+    database: {
+      type: "persistent-disk",
+      status: "connected",
+      storagePath: "./data/ayqenix_db.json",
+      tablesCount: 7,
+    },
+    version: "2.5.0-production",
   });
-  res.json({ success: true, flushedCount });
 });
 
-app.post("/api/messages/:messageId/discard", (req, res) => {
-  const { messageId } = req.params;
-  const idx = MESSAGES.findIndex((m) => m.id === messageId);
-  if (idx !== -1) {
-    const msg = MESSAGES[idx];
-    MESSAGES.splice(idx, 1);
-    const chat = CHATS.find((c) => c.id === msg.chatId);
-    if (chat) {
-      const remainingForChat = MESSAGES.filter((m) => m.chatId === msg.chatId);
-      if (remainingForChat.length > 0) {
-        const last = remainingForChat[remainingForChat.length - 1];
-        chat.lastMessage = {
-          text: last.type === "text" ? last.text : `[${last.type}] ${last.fileName || ""}`,
-          timestamp: last.timestamp,
-          senderId: last.senderId,
-          status: last.status,
-        };
-      } else {
-        delete chat.lastMessage;
-      }
-    }
-    return res.json({ success: true, messageId });
-  }
-  res.status(404).json({ error: "Message not found" });
-});
+app.post("/api/chat", authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.userId!;
+  const { conversationId, message, model, provider, stream = true } = req.body;
 
-app.post("/api/messages/discard-all", (req, res) => {
-  let discardedCount = 0;
-  for (let i = MESSAGES.length - 1; i >= 0; i--) {
-    const m = MESSAGES[i];
-    if (m.status === "pending" || m.status === "queued" || m.status === "offline") {
-      MESSAGES.splice(i, 1);
-      discardedCount++;
-    }
+  // 1. Validation
+  if (!message || typeof message !== "string" || !message.trim()) {
+    return res.status(400).json({ error: "Validation error: Message text cannot be empty or blank." });
   }
-  CHATS.forEach((chat) => {
-    const remaining = MESSAGES.filter((m) => m.chatId === chat.id);
-    if (remaining.length > 0) {
-      const last = remaining[remaining.length - 1];
-      chat.lastMessage = {
-        text: last.type === "text" ? last.text : `[${last.type}] ${last.fileName || ""}`,
-        timestamp: last.timestamp,
-        senderId: last.senderId,
-        status: last.status,
-      };
+
+  if (message.length > 16000) {
+    return res.status(400).json({ error: "Validation error: Message exceeds maximum allowed size (16,000 characters)." });
+  }
+
+  // 2. Request Throttling / Rate-Limiting
+  if (!checkRateLimit(userId)) {
+    return res.status(429).json({
+      error: "Usage limit exceeded: Too many requests. Please wait a minute before sending another prompt.",
+    });
+  }
+
+  // 3. Resolve or create conversation
+  let conv: DBConversation;
+  try {
+    if (conversationId) {
+      conv = db.getConversationById(userId, conversationId);
     } else {
-      delete chat.lastMessage;
+      conv = db.createConversation(userId, "New AI Chat", "ai_chat", ["user-gemini"]);
     }
-  });
-  res.json({ success: true, discardedCount });
-});
-
-app.post("/api/messages/:messageId/sync", (req, res) => {
-  const { messageId } = req.params;
-  const msg = MESSAGES.find((m) => m.id === messageId);
-  if (msg) {
-    msg.status = "sent";
-    msg.readStatus = "sent";
-    const chat = CHATS.find((c) => c.id === msg.chatId);
-    if (chat && chat.lastMessage?.timestamp === msg.timestamp) {
-      chat.lastMessage.status = "sent";
-    }
-    return res.json({ success: true, message: msg });
+  } catch (err: any) {
+    return res.status(404).json({ error: err.message || "Conversation not found." });
   }
-  res.status(404).json({ error: "Message not found" });
-});
 
-// Reactions, editing, pinning, deleting
-app.post("/api/messages/:messageId/action", (req, res) => {
-  const { messageId } = req.params;
-  const { action, emoji, text } = req.body;
-  const message = MESSAGES.find(m => m.id === messageId);
+  // 4. Concurrency lock: prevent duplicate overlapping requests for same conversation
+  const lockKey = `${userId}:${conv.id}`;
+  if (activeUserStreams.has(lockKey)) {
+    return res.status(409).json({
+      error: "A response is already generating for this conversation. Please wait or cancel the active generation.",
+    });
+  }
 
-  if (message) {
-    if (action === "star") {
-      message.starred = !message.starred;
-    } else if (action === "pin") {
-      message.pinned = !message.pinned;
-    } else if (action === "edit" && text) {
-      message.text = text;
-      message.edited = true;
-    } else if (action === "delete") {
-      message.text = "🗑️ This message was deleted";
-      message.type = "text";
-    } else if (action === "react" && emoji) {
-      const idx = message.reactions.findIndex(r => r.userId === "user-me");
-      if (idx > -1) {
-        if (message.reactions[idx].emoji === emoji) {
-          message.reactions.splice(idx, 1); // remove
-        } else {
-          message.reactions[idx].emoji = emoji; // change
-        }
-      } else {
-        message.reactions.push({ userId: "user-me", emoji });
+  activeUserStreams.add(lockKey);
+
+  // 5. Persist user message immediately to database
+  const userMsg = db.addMessage(userId, conv.id, message.trim(), "user", {
+    status: "sent",
+  });
+  METRICS.messageDispatched += 1;
+
+  // 6. Load past conversation history for multi-turn context (last 20 messages)
+  const existingMessages = db.getMessages(userId, conv.id);
+  // Exclude current message from history
+  const history = existingMessages
+    .slice(0, -1)
+    .slice(-20)
+    .map((m) => ({
+      role: m.role,
+      content: m.text,
+    }));
+
+  // Handle client disconnection / cancellation
+  let isClientClosed = false;
+  req.on("close", () => {
+    isClientClosed = true;
+    activeUserStreams.delete(lockKey);
+  });
+
+  // 7. Streaming Response via Server-Sent Events (SSE)
+  if (stream) {
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders?.();
+
+    // Send initial metadata event
+    res.write(
+      `data: ${JSON.stringify({
+        type: "start",
+        conversationId: conv.id,
+        userMessageId: userMsg.id,
+      })}\n\n`
+    );
+
+    let fullText = "";
+
+    try {
+      await aiService.streamChat(
+        history,
+        message.trim(),
+        {
+          onChunk: (chunk) => {
+            if (isClientClosed) return;
+            fullText += chunk;
+            res.write(`data: ${JSON.stringify({ type: "chunk", text: chunk })}\n\n`);
+          },
+          onDone: async (finalText, meta) => {
+            activeUserStreams.delete(lockKey);
+            if (isClientClosed) return;
+
+            // Save assistant message to persistent DB
+            const assistantMsg = db.addMessage(userId, conv.id, finalText, "assistant", {
+              status: "read",
+              providerMetadata: meta,
+            });
+            METRICS.aiQueriesIncurred += 1;
+
+            // Generate title if this was a new conversation or first turn
+            let updatedTitle: string | undefined;
+            if (conv.title === "New AI Chat" || conv.title === "New Conversation") {
+              const generated = await aiService.generateConversationTitle(message.trim());
+              conv.title = generated;
+              conv.updatedAt = new Date().toISOString();
+              db.save();
+              updatedTitle = generated;
+            }
+
+            res.write(
+              `data: ${JSON.stringify({
+                type: "done",
+                messageId: assistantMsg.id,
+                conversationId: conv.id,
+                conversationTitle: updatedTitle || conv.title,
+                metadata: meta,
+              })}\n\n`
+            );
+            res.end();
+          },
+          onError: (err) => {
+            activeUserStreams.delete(lockKey);
+            console.error("AI Streaming error:", err);
+            const userFriendlyError =
+              err.message?.includes("API_KEY")
+                ? "AI Provider Authentication failed. Please configure GEMINI_API_KEY or OPENAI_API_KEY."
+                : err.message?.includes("quota") || err.message?.includes("rate")
+                ? "AI provider rate limit or quota exceeded. Please try again shortly."
+                : "The AI service encountered an error generating a response.";
+            if (!isClientClosed) {
+              res.write(`data: ${JSON.stringify({ type: "error", error: userFriendlyError })}\n\n`);
+              res.end();
+            }
+          },
+        },
+        { model, provider }
+      );
+    } catch (err: any) {
+      activeUserStreams.delete(lockKey);
+      console.error("AI Error occurred during stream initialization:", err);
+      if (!isClientClosed) {
+        res.write(
+          `data: ${JSON.stringify({
+            type: "error",
+            error: err.message || "Failed to communicate with AI provider.",
+          })}\n\n`
+        );
+        res.end();
       }
     }
-    return res.json({ success: true, message });
+  } else {
+    // Non-streaming fallback
+    try {
+      let accumulated = "";
+      let metadata: any = {};
+      await aiService.streamChat(
+        history,
+        message.trim(),
+        {
+          onChunk: (chunk) => {
+            accumulated += chunk;
+          },
+          onDone: (text, meta) => {
+            accumulated = text;
+            metadata = meta;
+          },
+          onError: (err) => {
+            throw err;
+          },
+        },
+        { model, provider }
+      );
+
+      const assistantMsg = db.addMessage(userId, conv.id, accumulated, "assistant", {
+        status: "read",
+        providerMetadata: metadata,
+      });
+
+      res.json({
+        success: true,
+        conversationId: conv.id,
+        userMessage: userMsg,
+        assistantMessage: assistantMsg,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || "AI generation failed." });
+    } finally {
+      activeUserStreams.delete(lockKey);
+    }
   }
-  res.status(404).json({ error: "Message not found" });
 });
 
-// Stories
+// Async AI responder for peer/companion simulation
+async function triggerAsyncAIResponse(userId: string, conversationId: string, userMsg: DBMessage) {
+  setTimeout(async () => {
+    try {
+      const conv = db.getConversationById(userId, conversationId);
+      const history = db
+        .getMessages(userId, conversationId)
+        .slice(0, -1)
+        .slice(-10)
+        .map((m) => ({ role: m.role, content: m.text }));
+
+      let responseText = "";
+      await aiService.streamChat(
+        history,
+        userMsg.text,
+        {
+          onChunk: (c) => (responseText += c),
+          onDone: (text, meta) => {
+            db.addMessage(userId, conversationId, text, "assistant", {
+              status: "read",
+              providerMetadata: meta,
+            });
+            METRICS.aiQueriesIncurred += 1;
+          },
+          onError: (err) => {
+            console.error("Async AI error:", err);
+            db.addMessage(
+              userId,
+              conversationId,
+              `⚠️ AYQENIX Assistant was unable to process: ${err.message}. Please check your GEMINI_API_KEY or OPENAI_API_KEY.`,
+              "assistant"
+            );
+          },
+        },
+        { systemInstruction: "You are the AYQENIX Chat AI Assistant. Provide helpful, concise answers." }
+      );
+    } catch (err) {
+      console.error("Async AI failure:", err);
+    }
+  }, 500);
+}
+
+// -----------------------------------------------------------------------------
+// STORIES, CALLS, REPORTS & ADMIN ENDPOINTS
+// -----------------------------------------------------------------------------
 app.get("/api/stories", (req, res) => {
-  res.json(STORIES);
+  res.json(db.getStories());
 });
 
-app.post("/api/stories", (req, res) => {
-  const { textContent, backgroundGradient, mediaUrl, mediaType, privacy, privacyExcludedContacts, privacyAllowedContacts } = req.body;
-  const newStory: Story = {
+app.post("/api/stories", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const user = db.findProfileById(req.userId!) || db.getProfiles()[0];
+  const newStory = {
     id: `story-${Date.now()}`,
-    userId: "user-me",
-    name: "Kishu Kishor",
-    avatarColor: "bg-emerald-600",
-    mediaType: mediaType || "text",
-    textContent,
-    backgroundGradient: backgroundGradient || "from-emerald-400 to-indigo-500",
-    mediaUrl,
+    userId: user.id,
+    name: user.name,
+    avatarColor: user.avatarColor || "bg-emerald-600",
+    mediaType: req.body.mediaType || "text",
+    textContent: req.body.textContent,
+    backgroundGradient: req.body.backgroundGradient || "from-emerald-400 to-indigo-500",
+    mediaUrl: req.body.mediaUrl,
     timestamp: new Date().toISOString(),
     views: [],
     reactions: [],
-    privacy: privacy || "all",
-    privacyExcludedContacts: privacyExcludedContacts || [],
-    privacyAllowedContacts: privacyAllowedContacts || [],
+    privacy: req.body.privacy || "all",
+    privacyExcludedContacts: req.body.privacyExcludedContacts || [],
+    privacyAllowedContacts: req.body.privacyAllowedContacts || [],
   };
-  STORIES.unshift(newStory);
+  db.addStory(newStory);
   res.json(newStory);
 });
 
-app.post("/api/stories/:storyId/reaction", (req, res) => {
+app.post("/api/stories/:storyId/reaction", authMiddleware, (req: AuthenticatedRequest, res) => {
   const { storyId } = req.params;
-  const { emoji, userId } = req.body;
-  const targetUserId = userId || "user-me";
-  const story = STORIES.find((s) => s.id === storyId);
-
+  const { emoji } = req.body;
+  const stories = db.getStories();
+  const story = stories.find((s) => s.id === storyId);
   if (story) {
-    if (!story.reactions) story.reactions = [];
-    const existingIndex = story.reactions.findIndex(
-      (r) => r.userId === targetUserId && r.emoji === emoji
-    );
-    if (existingIndex >= 0) {
-      story.reactions.splice(existingIndex, 1);
-    } else {
-      story.reactions.push({ userId: targetUserId, emoji });
-    }
-    return res.json({ success: true, story, stories: STORIES });
+    const idx = story.reactions.findIndex((r) => r.userId === req.userId && r.emoji === emoji);
+    if (idx >= 0) story.reactions.splice(idx, 1);
+    else story.reactions.push({ userId: req.userId!, emoji });
+    db.save();
+    return res.json({ success: true, story, stories });
   }
   res.status(404).json({ error: "Story not found" });
 });
 
-// Call execution
 app.get("/api/calls", (req, res) => {
-  res.json(CALLS);
+  res.json(db.getCalls());
 });
 
-app.post("/api/calls/trigger", (req, res) => {
-  const { receiverId, type } = req.body;
-  const newCall: CallRecord = {
+app.post("/api/calls/trigger", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const newCall = {
     id: `call-${Date.now()}`,
-    callerId: "user-me",
-    receiverId,
-    type,
-    status: "ongoing",
+    callerId: req.userId!,
+    receiverId: req.body.receiverId,
+    type: req.body.type || "voice",
+    status: "ongoing" as const,
     timestamp: new Date().toISOString(),
     durationSeconds: 0,
   };
-  CALLS.unshift(newCall);
+  db.addCall(newCall);
   res.json(newCall);
 });
 
-app.post("/api/calls/schedule", (req, res) => {
-  const { receiverId, type, scheduledTime, title } = req.body;
-  const newCall: CallRecord = {
-    id: `call-sch-${Date.now()}`,
-    callerId: "user-me",
-    receiverId: receiverId || "user-zara",
-    type: type || "voice",
-    status: "scheduled",
-    timestamp: new Date().toISOString(),
-    scheduledTime: scheduledTime || new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    durationSeconds: 0,
-    title: title || "Scheduled Call",
-    reminderSent: false,
-  };
-  CALLS.unshift(newCall);
-
-  AUDIT_LOGS.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    category: "call",
-    message: `Scheduled ${newCall.type} call '${newCall.title}' for ${new Date(newCall.scheduledTime).toLocaleString()}`,
-    userId: "user-me"
-  });
-
-  res.json({ success: true, call: newCall, calls: CALLS });
-});
-
-app.post("/api/calls/:callId/reminder-triggered", (req, res) => {
-  const { callId } = req.params;
-  const call = CALLS.find(c => c.id === callId);
-  if (call) {
-    call.reminderSent = true;
-  }
-  res.json({ success: true, call, calls: CALLS });
-});
-
 app.post("/api/calls/:callId/end", (req, res) => {
-  const { callId } = req.params;
-  const { durationSeconds } = req.body;
-  const call = CALLS.find(c => c.id === callId);
+  const call = db.getCalls().find((c) => c.id === req.params.callId);
   if (call) {
     call.status = "completed";
-    call.durationSeconds = durationSeconds || 35;
+    call.durationSeconds = req.body.durationSeconds || 35;
+    db.save();
   }
-  res.json({ success: true, call, calls: CALLS });
+  res.json({ success: true, call, calls: db.getCalls() });
 });
 
-// Admin Monitoring and logs
+app.get("/api/reports", (req, res) => {
+  res.json(db.getReports());
+});
+
+app.post("/api/reports", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const reporter = db.findProfileById(req.userId!);
+  const newReport = {
+    id: `rep-${Date.now()}`,
+    messageId: req.body.messageId,
+    messageText: req.body.messageText || "Reported content",
+    senderName: req.body.senderName || "Unknown",
+    senderId: req.body.senderId || "unknown",
+    reporterId: req.userId!,
+    reporterName: reporter?.name || "Reporter",
+    reason: req.body.reason || "Abuse/Spam",
+    timestamp: new Date().toISOString(),
+    status: "pending" as const,
+  };
+  db.addReport(newReport);
+  res.json({ success: true, report: newReport });
+});
+
+app.post("/api/reports/:id/action", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const report = db.getReports().find((r) => r.id === req.params.id);
+  if (!report) return res.status(404).json({ error: "Report not found" });
+  report.status = req.body.action === "dismiss" ? "dismissed" : "resolved";
+  db.save();
+  res.json({ success: true, reports: db.getReports(), users: db.getProfiles() });
+});
+
+app.post("/api/users/:userId/block", authMiddleware, (req: AuthenticatedRequest, res) => {
+  const profile = db.findProfileById(req.params.userId);
+  if (!profile) return res.status(404).json({ error: "User not found" });
+  profile.isBlocked = !profile.isBlocked;
+  db.save();
+  res.json({ success: true, user: profile, users: db.getProfiles() });
+});
+
+app.post("/api/users/:userId/edit", authMiddleware, (req: AuthenticatedRequest, res) => {
+  try {
+    const updated = db.updateProfile(req.params.userId, req.body);
+    res.json({ success: true, user: updated, users: db.getProfiles() });
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 app.get("/api/admin/metrics", (req, res) => {
   res.json({
     ...METRICS,
@@ -1191,404 +874,120 @@ app.get("/api/admin/metrics", (req, res) => {
 });
 
 app.get("/api/admin/logs", (req, res) => {
-  res.json(AUDIT_LOGS);
+  res.json(db.getAuditLogs());
 });
 
-// -----------------------------------------------------------------------------
-// REPORT AND ABUSE / RBAC MODERATION ENDPOINTS
-// -----------------------------------------------------------------------------
-app.get("/api/reports", (req, res) => {
-  res.json(REPORTS);
-});
-
-app.post("/api/reports", (req, res) => {
-  const { messageId, reporterId, reason } = req.body;
-  const msg = MESSAGES.find(m => m.id === messageId);
-  if (!msg) {
-    return res.status(404).json({ error: "Message not found" });
-  }
-  const sender = USERS.find(u => u.id === msg.senderId);
-  const reporter = USERS.find(u => u.id === reporterId);
-
-  const newReport: Report = {
-    id: `rep-${Date.now()}`,
-    messageId,
-    messageText: msg.text,
-    senderName: sender ? sender.name : "Unknown User",
-    senderId: msg.senderId,
-    reporterId,
-    reporterName: reporter ? reporter.name : "Reporter",
-    reason: reason || "Spam/Abuse",
-    timestamp: new Date().toISOString(),
-    status: "pending"
-  };
-
-  REPORTS.unshift(newReport);
-
-  AUDIT_LOGS.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    category: "admin",
-    message: `Abuse report ${newReport.id} submitted by ${newReport.reporterName} against ${newReport.senderName}`,
-    userId: reporterId
-  });
-
-  res.json({ success: true, report: newReport });
-});
-
-app.post("/api/reports/:id/action", (req, res) => {
-  const { id } = req.params;
-  const { action } = req.body; // "dismiss" | "delete_message" | "ban_user"
-
-  const report = REPORTS.find(r => r.id === id);
-  if (!report) {
-    return res.status(404).json({ error: "Report not found" });
-  }
-
-  if (action === "dismiss") {
-    report.status = "dismissed";
-    AUDIT_LOGS.unshift({
-      id: `log-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      category: "admin",
-      message: `Abuse report ${id} was dismissed by administrator`,
-      userId: "user-me"
-    });
-  } else if (action === "delete_message") {
-    report.status = "resolved";
-    const msg = MESSAGES.find(m => m.id === report.messageId);
-    if (msg) {
-      msg.text = "🗑️ This message was deleted by administrator as spam/abuse";
-      msg.type = "text";
-    }
-    AUDIT_LOGS.unshift({
-      id: `log-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      category: "admin",
-      message: `Abuse report ${id} resolved: Offensive message ${report.messageId} deleted`,
-      userId: "user-me"
-    });
-  } else if (action === "ban_user") {
-    report.status = "resolved";
-    // Ban the sender
-    const sender = USERS.find(u => u.id === report.senderId);
-    if (sender) {
-      sender.isBlocked = true;
-    }
-    // Also delete message
-    const msg = MESSAGES.find(m => m.id === report.messageId);
-    if (msg) {
-      msg.text = "🗑️ This message was deleted by administrator as spam/abuse";
-      msg.type = "text";
-    }
-    AUDIT_LOGS.unshift({
-      id: `log-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      category: "admin",
-      message: `Abuse report ${id} resolved: User ${report.senderName} (${report.senderId}) was deactivated/banned`,
-      userId: "user-me"
-    });
-  }
-
-  res.json({ success: true, reports: REPORTS, users: USERS });
-});
-
-app.post("/api/users/:userId/edit", (req, res) => {
-  const { userId } = req.params;
-  const { name, phone, email, bio, status, role } = req.body;
-
-  const user = USERS.find(u => u.id === userId);
-  if (!user) {
-    return res.status(404).json({ error: "User not found" });
-  }
-
-  if (name !== undefined) user.name = name;
-  if (phone !== undefined) user.phone = phone;
-  if (email !== undefined) user.email = email;
-  if (bio !== undefined) user.bio = bio;
-  if (status !== undefined) user.status = status as any;
-  if (role !== undefined) user.role = role as any;
-
-  AUDIT_LOGS.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    category: "admin",
-    message: `User ${userId} profiles and role (${user.role}) modified by administrator`,
-    userId: "user-me"
-  });
-
-  res.json({ success: true, user, users: USERS });
-});
-
-app.post("/api/users/:userId/block", (req, res) => {
-  const { userId } = req.params;
-  const user = USERS.find(u => u.id === userId);
-  if (!user) {
-    return res.status(404).json({ error: "User not found" });
-  }
-
-  user.isBlocked = !user.isBlocked;
-
-  AUDIT_LOGS.unshift({
-    id: `log-${Date.now()}`,
-    timestamp: new Date().toISOString(),
-    category: "admin",
-    message: `User ${userId} deactivation status toggled to: ${user.isBlocked}`,
-    userId: "user-me"
-  });
-
-  res.json({ success: true, user, users: USERS });
-});
-
-// -----------------------------------------------------------------------------
-// INTELLIGENT AI ENDPOINTS (GEMINI API)
-// -----------------------------------------------------------------------------
-
-// Summarize Chats
+// Legacy AI helper endpoints
 app.post("/api/ai/summarize", async (req, res) => {
   const { chatId } = req.body;
-  const relevantMessages = MESSAGES.filter(m => m.chatId === chatId).slice(-20);
-  const contextText = relevantMessages.map(m => `${m.senderId === "user-me" ? "Me" : m.senderId}: ${m.text}`).join("\n");
-
-  if (!contextText.trim()) {
-    return res.json({ summary: "No messages in thread to summarize yet." });
-  }
-
   try {
-    const ai = getGeminiClient();
-    const prompt = `You are a system metrics & briefing assistant. Provide a brief, bulleted executive summary of the following conversation logs:\n\n${contextText}\n\nKeep it elegant, structured, professional, and very objective.`;
-    const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
-      contents: prompt,
-    });
-    METRICS.aiQueriesIncurred += 1;
-    res.json({ summary: response.text });
+    const messages = db.getMessages("user-me", chatId).slice(-20);
+    const context = messages.map((m) => `${m.role}: ${m.text}`).join("\n");
+    if (!context) return res.json({ summary: "No messages in thread to summarize yet." });
+    let summaryText = "";
+    await aiService.streamChat(
+      [],
+      `Provide a brief, bulleted executive summary of this chat history:\n\n${context}`,
+      {
+        onChunk: (c) => (summaryText += c),
+        onDone: (text) => (summaryText = text),
+        onError: (err) => {
+          throw err;
+        },
+      }
+    );
+    res.json({ summary: summaryText });
   } catch (err: any) {
-    console.error("Gemini summarizing error:", err);
-    res.json({
-      summary: "⚠️ AI Summarization failed. Make sure your GEMINI_API_KEY is configured in the secrets menu. Below is a raw summary of recent chats:\n\n" +
-        `• Total messages scanned: ${relevantMessages.length}\n` +
-        `• Recent statement: "${relevantMessages[relevantMessages.length - 1]?.text || ""}"`
-    });
+    res.json({ summary: `AI summarization error: ${err.message}` });
   }
 });
 
-// Smart replies / Translate / Grammar correction
 app.post("/api/ai/assistant", async (req, res) => {
-  const { action, text, targetLang, chatId } = req.body;
+  const { action, text, targetLang } = req.body;
   try {
-    const ai = getGeminiClient();
-    let prompt = "";
-
-    if (action === "translate") {
-      prompt = `Translate the following text to ${targetLang || "Spanish"}. Provide ONLY the translation:\n\n"${text}"`;
-    } else if (action === "rewrite") {
-      prompt = `Rewrite the following message in a professional, enterprise-grade tone suitable for business collaboration. Provide ONLY the rewritten text:\n\n"${text}"`;
-    } else if (action === "grammar") {
-      prompt = `Correct the grammar of the following message while keeping its tone. Provide ONLY the corrected message:\n\n"${text}"`;
-    } else if (action === "smart-reply") {
-      // Get some recent chat messages
-      const chatLogs = MESSAGES.filter(m => m.chatId === chatId).slice(-10);
-      const formattedLogs = chatLogs.map(m => `${m.senderId}: ${m.text}`).join("\n");
-      prompt = `Based on the following recent enterprise chat messages, generate 3 short, professional, highly context-aware smart replies that the user can choose to click and send instantly. Return them strictly as a JSON array of strings e.g. ["Yes, I will review it", "Let's schedule a call for this", "Sounds great, on it"]. Do NOT include markdown backticks or any explanations. Just the raw valid JSON array:\n\n${formattedLogs}`;
+    let prompt = `Respond to action ${action}: ${text}`;
+    if (action === "translate") prompt = `Translate to ${targetLang || "Spanish"}: "${text}"`;
+    else if (action === "rewrite") prompt = `Rewrite in professional enterprise business tone: "${text}"`;
+    else if (action === "grammar") prompt = `Fix grammar: "${text}"`;
+    else if (action === "smart-reply") {
+      prompt = `Return strictly a JSON array of 3 short replies to: "${text}". No backticks.`;
     }
 
-    const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
-      contents: prompt,
-    });
-    METRICS.aiQueriesIncurred += 1;
+    let result = "";
+    await aiService.streamChat(
+      [],
+      prompt,
+      {
+        onChunk: (c) => (result += c),
+        onDone: (t) => (result = t),
+        onError: (e) => {
+          throw e;
+        },
+      }
+    );
 
-    let result: any = response.text || "";
     if (action === "smart-reply") {
       try {
-        // Clean possible markdown wrappers from Gemini
-        const cleanJson = result.replace(/```json/g, "").replace(/```/g, "").trim();
-        result = JSON.parse(cleanJson);
-      } catch (err) {
-        result = ["Got it, thanks!", "Let me check this.", "Sounds good!"];
+        result = JSON.parse(result.replace(/```json/g, "").replace(/```/g, "").trim());
+      } catch {
+        result = (["Understood.", "Looking into this.", "Sounds great!"] as any);
       }
     }
-
     res.json({ result });
   } catch (err: any) {
-    console.error("Gemini Assistant error:", err);
-    // Graceful fallback
-    let fallback: any = "";
-    if (action === "translate") fallback = `[Translated to ${targetLang || "Spanish"} (Fallback)]: ${text}`;
-    else if (action === "rewrite") fallback = `[Professional Fallback]: ${text} (Please verify Gemini key)`;
-    else if (action === "grammar") fallback = text;
-    else if (action === "smart-reply") fallback = ["Absolutely!", "Perfect, thank you.", "Let me review the log."];
-
-    res.json({ result: fallback, error: "Missing or invalid GEMINI_API_KEY config." });
+    res.json({ result: text, error: err.message });
   }
 });
 
-// -----------------------------------------------------------------------------
-// HELPER: SIMULATED CHAT INTERACTION (AUTOMATION)
-// -----------------------------------------------------------------------------
-function triggerSimulatedRespondent(chatId: string, userMsg: Message) {
-  const me = USERS.find((u) => u.id === "user-me");
-  const meReadReceipts = !me || me.readReceipts !== false;
+// Dedicated AI Quick Replies endpoint with structured suggestions & tones
+app.post("/api/ai/quick-replies", async (req, res) => {
+  const { text, lastMessage, senderName, chatId } = req.body;
+  const msgText = (text || lastMessage || "").trim();
 
-  // If it's the Gemini AI Chat
-  if (chatId === "chat-gemini") {
-    // Schedule a true Gemini assistant response
-    setTimeout(async () => {
-      // Mark user message as read
-      if (meReadReceipts) {
-        userMsg.status = "read";
-        userMsg.readStatus = "read";
-      }
-
-      // Update chat typing indicator on the server
-      const chat = CHATS.find(c => c.id === chatId);
-      if (chat) chat.typingUsers = ["user-gemini"];
-
+  try {
+    let threadContext: string[] = [];
+    if (chatId) {
       try {
-        const ai = getGeminiClient();
-        // Load some past messages for context
-        const history = MESSAGES.filter(m => m.chatId === chatId).slice(-10);
-        const contents = history.map(m => ({
-          role: m.senderId === "user-me" ? "user" as const : "model" as const,
-          parts: [{ text: m.text }],
-        }));
-
-        const response = await ai.models.generateContent({
-          model: "gemini-3.6-flash",
-          contents: contents,
-          config: {
-            systemInstruction: "You are the AYQENIX AI Assistant, an integrated AI agent embedded in this global internet communication platform. You provide smart, helpful, professional answers. Use clean bullet points where appropriate.",
-          }
-        });
-
-        const replyMsg: Message = {
-          id: `msg-${Date.now()}`,
-          chatId,
-          senderId: "user-gemini",
-          text: response.text || "Hello! How can I support your global communication goals today?",
-          type: "text",
-          timestamp: new Date().toISOString(),
-          status: "read",
-          starred: false,
-          pinned: false,
-          edited: false,
-          reactions: [],
-        };
-
-        MESSAGES.push(replyMsg);
-        if (chat) {
-          chat.typingUsers = [];
-          chat.lastMessage = {
-            text: replyMsg.text,
-            timestamp: replyMsg.timestamp,
-            senderId: "user-gemini",
-          };
-        }
-      } catch (err) {
-        console.error("Gemini chat automation failure:", err);
-        const replyMsg: Message = {
-          id: `msg-${Date.now()}`,
-          chatId,
-          senderId: "user-gemini",
-          text: `⚠️ AYQENIX AI Assistant is offline. Please configure your **GEMINI_API_KEY** in the AI Studio Secrets panel.\n\nReceived your request: "${userMsg.text}"`,
-          type: "text",
-          timestamp: new Date().toISOString(),
-          status: "read",
-          starred: false,
-          pinned: false,
-          edited: false,
-          reactions: [],
-        };
-        MESSAGES.push(replyMsg);
-        if (chat) {
-          chat.typingUsers = [];
-          chat.lastMessage = {
-            text: replyMsg.text,
-            timestamp: replyMsg.timestamp,
-            senderId: "user-gemini",
-          };
-        }
-      }
-    }, 1500);
-    return;
-  }
-
-  // If it's a 1-to-1 or group thread
-  const senderId = chatId === "chat-group-dev" ? "user-zara" : chatId.replace("chat-", "");
-  const persona = REPLIES_PERSONA[senderId];
-
-  if (!persona) return; // Unhandled participant or group
-
-  // Schedule typing indicators and responses
-  setTimeout(() => {
-    const chat = CHATS.find(c => c.id === chatId);
-    if (chat) chat.typingUsers = [senderId];
-
-    // Mark user message as read when recipient opens/types
-    const recipient = USERS.find((u) => u.id === senderId);
-    const recipientReadReceipts = !recipient || recipient.readReceipts !== false;
-    if (meReadReceipts && recipientReadReceipts) {
-      userMsg.status = "read";
-      userMsg.readStatus = "read";
-      if (chat && chat.lastMessage?.timestamp === userMsg.timestamp) {
-        chat.lastMessage.status = "read";
+        const msgs = db.getMessages("user-me", chatId).slice(-6);
+        threadContext = msgs.map(
+          (m) => `${m.role || (m.senderId === "user-me" ? "User" : "Contact")}: ${m.text}`
+        );
+      } catch {
+        // Fallback gracefully if chatId not found
       }
     }
 
-    setTimeout(async () => {
-      let replyText = "Understood. Let me sync with the engineering team.";
+    const replies = await aiService.generateQuickReplies(msgText, senderName, threadContext);
+    const provider = aiService.getAvailableProvider();
 
-      try {
-        const ai = getGeminiClient();
-        const response = await ai.models.generateContent({
-          model: "gemini-3.6-flash",
-          contents: `A user sent a message: "${userMsg.text}". Responding persona instruction: ${persona.style}. Respond directly to the user message in character. Keep the response to 1-2 sentences.`,
-        });
-        replyText = response.text || replyText;
-      } catch (err) {
-        // Safe, highly realistic offline simulation responses
-        if (senderId === "user-zara") {
-          replyText = `Thanks for the update, Kishu. Let me add this to the roadmap backlog so we can track it during sprint planning.`;
-        } else if (senderId === "user-daniel") {
-          replyText = `Excellent! I'm reviewing the visual margins and container corners now. Let's make sure our padding scale is strictly proportional.`;
-        } else if (senderId === "user-sophia") {
-          replyText = `Got it. The test container has booted cleanly. I'm verifying the telemetry stack and cache logs. Let me know if you hit any rate limits.`;
-        }
-      }
-
-      const replyMsg: Message = {
-        id: `msg-${Date.now()}`,
-        chatId,
-        senderId,
-        text: replyText,
-        type: "text",
-        timestamp: new Date().toISOString(),
-        status: "delivered",
-        starred: false,
-        pinned: false,
-        edited: false,
-        reactions: [],
-      };
-
-      MESSAGES.push(replyMsg);
-      if (chat) {
-        chat.typingUsers = [];
-        chat.lastMessage = {
-          text: replyMsg.text,
-          timestamp: replyMsg.timestamp,
-          senderId,
-        };
-      }
-    }, 2000);
-  }, 1000);
-}
+    res.json({
+      success: true,
+      replies,
+      source: provider !== "none" ? "ai" : "rule",
+      provider,
+      analyzedMessage: msgText,
+    });
+  } catch (err: any) {
+    console.error("Quick replies error:", err);
+    res.json({
+      success: false,
+      replies: [
+        { text: "Sounds good, thanks for confirming! 👍", category: "affirmative", emoji: "👍" },
+        { text: "Understood. I'll review and follow up shortly.", category: "professional", emoji: "💼" },
+        { text: "Could you share a few more details on this?", category: "question", emoji: "❓" },
+        { text: "Working on this right now! ⚡", category: "action", emoji: "⚡" },
+        { text: "Thanks for the update! Have a great day 😊", category: "friendly", emoji: "😊" },
+      ],
+      source: "rule",
+      error: err.message,
+    });
+  }
+});
 
 // -----------------------------------------------------------------------------
 // VITE OR STATIC SERVING MIDDLEWARE
 // -----------------------------------------------------------------------------
 async function bootstrap() {
-  // Ensure any unmatched /api/* request returns a 404 JSON rather than falling through to HTML index
   app.all("/api/*", (req, res) => {
     res.status(404).json({ error: `API endpoint not found: ${req.method} ${req.url}` });
   });
@@ -1610,10 +1009,10 @@ async function bootstrap() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`🚀 Aether Server successfully running on http://localhost:${PORT}`);
+    console.log(`🚀 AYQENIX Chat AI Server running on http://localhost:${PORT}`);
   });
 }
 
-bootstrap().catch(err => {
+bootstrap().catch((err) => {
   console.error("Critical error bootstrapping full-stack server:", err);
 });

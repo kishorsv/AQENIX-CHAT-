@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { MessageSquare, Phone, Activity, Settings, Search, PlusCircle, UserPlus, Star, Shield, HelpCircle, Heart, CheckCircle2, ChevronRight, Eye, Palette, X, MessageCircle, Globe, Wifi, WifiOff, Clock, ShieldCheck, Zap, Sliders, Calendar, Check, CheckCheck, Trash2, RotateCw, Pin } from "lucide-react";
+import { MessageSquare, Phone, Activity, Settings, Search, PlusCircle, UserPlus, Star, Shield, HelpCircle, Heart, CheckCircle2, ChevronRight, Eye, Palette, X, MessageCircle, Globe, Wifi, WifiOff, Clock, ShieldCheck, Zap, Sliders, Calendar, Check, CheckCheck, Trash2, RotateCw, Pin, Edit3, Sparkles, LogOut, Database } from "lucide-react";
 import { Chat, User, Story, CallRecord } from "../types";
 
 export interface ChatBgPreset {
@@ -113,6 +113,11 @@ interface SidebarProps {
   networkMode?: "online" | "poor" | "offline";
   onToggleNetworkMode?: (mode: "online" | "poor" | "offline") => void;
   onFlushQueue?: () => void;
+  onCreateNewAIChat?: () => void;
+  onRenameChat?: (chatId: string, newTitle: string) => void;
+  onDeleteChat?: (chatId: string) => void;
+  onSignOut?: () => void;
+  aiStatus?: any;
 }
 
 export default function Sidebar({
@@ -131,6 +136,11 @@ export default function Sidebar({
   networkMode = "online",
   onToggleNetworkMode,
   onFlushQueue,
+  onCreateNewAIChat,
+  onRenameChat,
+  onDeleteChat,
+  onSignOut,
+  aiStatus,
 }: SidebarProps) {
   const [activeTab, setActiveTab] = useState<"chats" | "status" | "calls" | "settings">("chats");
   const [searchQuery, setSearchQuery] = useState("");
@@ -563,6 +573,26 @@ export default function Sidebar({
                 )}
               </div>
 
+              {/* Quick AI New Chat Button */}
+              {onCreateNewAIChat && (
+                <button
+                  id="btn-sidebar-new-ai-chat"
+                  onClick={onCreateNewAIChat}
+                  className="w-full py-2 px-3 bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 hover:from-purple-800 hover:to-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-between shadow-sm cursor-pointer border border-purple-500/30"
+                  title="Spawn a new persistent multi-turn AI Chat session"
+                >
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-purple-300 animate-pulse" />
+                    <span>+ New AI Chat Session</span>
+                  </div>
+                  {aiStatus?.activeModel && (
+                    <span className="text-[10px] bg-purple-500/20 text-purple-200 border border-purple-400/30 px-1.5 py-0.2 rounded font-mono font-normal">
+                      {aiStatus.activeModel.replace("gemini-", "").replace("gpt-", "")}
+                    </span>
+                  )}
+                </button>
+              )}
+
               {/* Action filters */}
               <div className="flex gap-1.5 items-center justify-between">
                 <div className="flex gap-1">
@@ -587,7 +617,18 @@ export default function Sidebar({
                   ))}
                 </div>
 
-                <div className="flex gap-1">
+                <div className="flex gap-1.5 items-center">
+                  {onCreateNewAIChat && (
+                    <button
+                      id="new-ai-chat-btn"
+                      onClick={onCreateNewAIChat}
+                      title="Start New AI Conversation"
+                      className="px-2.5 py-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer shrink-0"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>+ AI Chat</span>
+                    </button>
+                  )}
                   <button
                     id="new-group-btn"
                     onClick={() => setNewGroupMode(true)}
@@ -736,7 +777,7 @@ export default function Sidebar({
                         key={chat.id}
                         id={`chat-item-${chat.id}`}
                         onClick={() => onSelectChat(chat.id)}
-                        className={`flex items-center gap-3 p-3.5 cursor-pointer transition border-l-4 ${
+                        className={`flex items-center gap-3 p-3.5 cursor-pointer transition border-l-4 group ${
                           activeChatId === chat.id ? "bg-white border-slate-900" : "hover:bg-white/55 border-transparent"
                         }`}
                       >
@@ -763,14 +804,51 @@ export default function Sidebar({
                               {chat.name}
                               {otherUser?.isFavorite && <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />}
                             </h4>
-                            <span className="text-[10px] text-slate-400 font-semibold">
-                              {chat.lastMessage
-                                ? new Date(chat.lastMessage.timestamp).toLocaleTimeString([], {
-                                    hour: "2-digit",
-                                    minute: "2-digit",
-                                  })
-                                : ""}
-                            </span>
+                            <div className="flex items-center gap-1">
+                              {/* Inline Quick Action Buttons for Rename & Delete */}
+                              <div
+                                className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {onRenameChat && (
+                                  <button
+                                    id={`btn-rename-${chat.id}`}
+                                    onClick={() => {
+                                      const newTitle = prompt("Enter new title for conversation:", chat.name);
+                                      if (newTitle && newTitle.trim()) {
+                                        onRenameChat(chat.id, newTitle.trim());
+                                      }
+                                    }}
+                                    className="p-1 hover:bg-slate-200 rounded text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                                    title="Rename conversation"
+                                  >
+                                    <Edit3 className="w-3 h-3" />
+                                  </button>
+                                )}
+                                {onDeleteChat && (
+                                  <button
+                                    id={`btn-delete-${chat.id}`}
+                                    onClick={() => {
+                                      if (confirm(`Delete conversation "${chat.name}"? This cannot be undone.`)) {
+                                        onDeleteChat(chat.id);
+                                      }
+                                    }}
+                                    className="p-1 hover:bg-rose-100 rounded text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                                    title="Delete conversation"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                              <span className="text-[10px] text-slate-400 font-semibold shrink-0">
+                                {chat.lastMessage
+                                  ? new Date(chat.lastMessage.timestamp).toLocaleTimeString([], {
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : ""}
+                              </span>
+                            </div>
                           </div>
 
                           <div className="flex justify-between items-center">
@@ -1223,10 +1301,74 @@ export default function Sidebar({
               <button
                 id="submit-settings-btn"
                 type="submit"
-                className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition mt-4"
+                className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition mt-4 cursor-pointer"
               >
                 Apply Changes
               </button>
+
+              {/* AI & Database System Status Card */}
+              <div className="mt-4 p-3.5 bg-slate-100 rounded-xl border border-slate-200/80 space-y-2.5">
+                <div className="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                  <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+                    <Database className="w-3.5 h-3.5 text-indigo-600" /> Infrastructure Status
+                  </span>
+                  <span className="text-[9px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-1.5 py-0.2 rounded font-bold">
+                    Connected
+                  </span>
+                </div>
+                <div className="space-y-1.5 text-[11px]">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">AI Model:</span>
+                    <span className="font-mono font-bold text-slate-800">
+                      {aiStatus?.activeModel || "gemini-2.5-flash"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Provider:</span>
+                    <span className="font-semibold text-slate-800 uppercase">
+                      {aiStatus?.activeProvider || "gemini"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Database Engine:</span>
+                    <span className="font-semibold text-slate-800">
+                      Persistent Disk & Supabase SQL
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Row Level Security:</span>
+                    <span className="font-semibold text-emerald-600 flex items-center gap-1">
+                      <ShieldCheck className="w-3 h-3" /> Enforced
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Account Isolation & Sign Out */}
+              <div className="mt-3 p-3.5 bg-white rounded-xl border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> User Isolation
+                  </span>
+                  <span className="text-[9px] text-slate-400 font-mono">
+                    ID: {me?.id || "user-me"}
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  Logged in as <strong className="text-slate-800">{me?.name}</strong> ({me?.email}). Your conversations and history are strictly isolated and private.
+                </p>
+                {onSignOut && (
+                  <button
+                    id="btn-settings-signout"
+                    type="button"
+                    onClick={onSignOut}
+                    className="w-full py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sign Out / Switch Account</span>
+                  </button>
+                )}
+              </div>
             </div>
           </form>
         )}

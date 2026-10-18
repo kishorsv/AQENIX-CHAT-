@@ -35,6 +35,7 @@ export interface Message {
   id: string;
   chatId: string;
   senderId: string;
+  role?: "user" | "assistant" | "system";
   text: string;
   type: "text" | "image" | "audio" | "video" | "document" | "location";
   mediaUrl?: string;
@@ -52,20 +53,26 @@ export interface Message {
   edited: boolean;
   replyToId?: string;
   reactions: { userId: string; emoji: string }[];
+  providerMetadata?: Record<string, any>;
 }
 
 export interface Chat {
   id: string;
   name: string;
-  type: "one-to-one" | "group";
+  title?: string;
+  type: "one-to-one" | "group" | "ai_chat";
   avatar?: string;
   avatarColor?: string;
   participants: string[];
   admins: string[];
   createdBy?: string;
   createdAt: string;
+  updatedAt?: string;
   pinned: boolean;
   archived: boolean;
+  isDeleted?: boolean;
+  modelUsed?: string;
+  userId?: string;
   unreadCount: { [userId: string]: number };
   lastMessage?: {
     text: string;
@@ -131,4 +138,20 @@ export interface ServerMetrics {
     memory: number;
     latency: number;
   }[];
+}
+
+export interface AIStatus {
+  activeProvider: "openai" | "gemini" | "none";
+  activeModel: string;
+  providers: {
+    openai: { configured: boolean; model: string };
+    gemini: { configured: boolean; model: string };
+  };
+  database: {
+    type: string;
+    status: string;
+    storagePath: string;
+    tablesCount: number;
+  };
+  version: string;
 }

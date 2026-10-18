@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap, Play, Pause, Volume2, VolumeX, Square, Disc, Upload, Sliders, Pipette, Grid, Wallpaper, Link, RefreshCw } from "lucide-react";
+import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap, Play, Pause, Volume2, VolumeX, Square, Disc, Upload, Sliders, Pipette, Grid, Wallpaper, Link, RefreshCw, Clipboard, AlertCircle } from "lucide-react";
 import { Chat, Message, User } from "../types";
 import { EmojiPickerPopover } from "./EmojiPickerPopover";
+import QuickReplyMenu from "./QuickReplyMenu";
 
 export interface BackgroundPattern {
   id: string;
@@ -903,6 +904,14 @@ interface ChatAreaProps {
   onReportMessage: (messageId: string, reason: string) => void;
   networkMode?: "online" | "poor" | "offline";
   onFlushQueue?: () => void;
+  isStreaming?: boolean;
+  streamingMessageText?: string;
+  onCancelGeneration?: () => void;
+  onRenameChat?: (chatId: string, newTitle: string) => void;
+  onDeleteChat?: (chatId: string) => void;
+  aiStatus?: any;
+  chatError?: string | null;
+  onClearChatError?: () => void;
 }
 
 export default function ChatArea({
@@ -916,12 +925,27 @@ export default function ChatArea({
   onReportMessage,
   networkMode = "online",
   onFlushQueue,
+  isStreaming = false,
+  streamingMessageText = "",
+  onCancelGeneration,
+  onRenameChat,
+  onDeleteChat,
+  aiStatus,
+  chatError,
+  onClearChatError,
 }: ChatAreaProps) {
   const [inputText, setInputText] = useState(() => {
     return chat?.id ? localStorage.getItem(`aether_chat_draft_${chat.id}`) || "" : "";
   });
   const [replyingMessage, setReplyingMessage] = useState<Message | null>(null);
   const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // Auto scroll to bottom when messages update or streaming tokens arrive
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, streamingMessageText, isStreaming]);
 
   // Sync draft from localStorage whenever active chat changes
   useEffect(() => {
@@ -1001,6 +1025,7 @@ export default function ChatArea({
   const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
   const [emojiPickerMsgId, setEmojiPickerMsgId] = useState<string | null>(null);
   const [showComposerEmojiPicker, setShowComposerEmojiPicker] = useState(false);
+  const [showQuickReplyMenu, setShowQuickReplyMenu] = useState(false);
   const [composerEmojiCategory, setComposerEmojiCategory] = useState("popular");
   const [composerEmojiSearch, setComposerEmojiSearch] = useState("");
   const [reactionEmojiCategory, setReactionEmojiCategory] = useState("popular");
@@ -1061,7 +1086,6 @@ export default function ChatArea({
     };
   }
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const recordingTimerRef = useRef<any>(null);
 
   const handleExportChat = () => {
@@ -1130,6 +1154,7 @@ export default function ChatArea({
   }, [isRecording, isRecordingPaused]);
 
   const lastReceivedMsg = [...messages].reverse().find((m) => m.senderId !== "user-me");
+  const lastSender = users.find((u) => u.id === lastReceivedMsg?.senderId);
 
   const [dynamicSmartReplies, setDynamicSmartReplies] = useState<string[]>([]);
   const [isGeneratingSmartReplies, setIsGeneratingSmartReplies] = useState(false);
@@ -1477,12 +1502,50 @@ export default function ChatArea({
           <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-sm ${chat.avatarColor || getSenderColor(getOtherParticipantId())}`}>
             {chat.name.slice(0, 2).toUpperCase()}
           </div>
-          <div>
-            <h3 className="font-bold text-sm text-slate-900 leading-tight">{chat.name}</h3>
-            {chat.typingUsers.length > 0 ? (
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h3 className="font-bold text-sm text-slate-900 leading-tight truncate">{chat.name}</h3>
+              {onRenameChat && (
+                <button
+                  id="header-rename-chat-btn"
+                  onClick={() => {
+                    const newTitle = prompt("Enter new title for conversation:", chat.name);
+                    if (newTitle && newTitle.trim()) {
+                      onRenameChat(chat.id, newTitle.trim());
+                    }
+                  }}
+                  className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                  title="Rename conversation"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {onDeleteChat && (
+                <button
+                  id="header-delete-chat-btn"
+                  onClick={() => {
+                    if (confirm(`Delete conversation "${chat.name}"? This cannot be undone.`)) {
+                      onDeleteChat(chat.id);
+                    }
+                  }}
+                  className="p-1 hover:bg-rose-50 rounded text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                  title="Delete conversation"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            {chat.type === "ai_chat" || chat.participants.includes("user-gemini") || chat.id === "chat-gemini" || chat.id === "chat-ai-primary" ? (
+              <span className="text-[10px] text-purple-600 font-semibold flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
+                <span>
+                  {aiStatus?.activeModel || "gemini-2.5-flash"} • Real AI Model Connected
+                </span>
+              </span>
+            ) : chat.typingUsers.length > 0 ? (
               <span className="text-[10px] text-emerald-500 font-bold animate-pulse block">typing...</span>
             ) : (
-              <span className="text-[10px] text-slate-400 font-semibold block">Encrypted Channel active</span>
+              <span className="text-[10px] text-slate-400 font-semibold block">Encrypted Channel active • Persistent DB</span>
             )}
           </div>
         </div>
@@ -2064,6 +2127,23 @@ export default function ChatArea({
                     </div>
 
                     <button
+                      id={`copy-btn-${msg.id}`}
+                      onClick={() => {
+                        navigator.clipboard.writeText(msg.text);
+                        setCopiedMessageId(msg.id);
+                        setTimeout(() => setCopiedMessageId(null), 2000);
+                      }}
+                      className="p-1 hover:bg-slate-100 rounded text-slate-500 hover:text-slate-800 transition cursor-pointer"
+                      title={copiedMessageId === msg.id ? "Copied!" : "Copy content"}
+                    >
+                      {copiedMessageId === msg.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Clipboard className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    <button
                       id={`reply-btn-${msg.id}`}
                       onClick={() => setReplyingMessage(msg)}
                       className="p-1 hover:bg-slate-100 rounded text-neutral-500"
@@ -2136,6 +2216,80 @@ export default function ChatArea({
           })
         )}
         </AnimatePresence>
+
+        {/* Live Streaming Assistant Message Bubble */}
+        {isStreaming && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex flex-col items-start relative group w-full mb-3"
+          >
+            <div className={`max-w-md rounded-2xl p-4 shadow-md rounded-tl-none border ${
+              activePattern.isDark
+                ? "bg-slate-900/95 text-slate-100 border-purple-500/50 shadow-purple-900/10"
+                : "bg-white text-slate-800 border-purple-200 shadow-purple-500/5"
+            }`}>
+              <div className="flex items-center justify-between gap-3 mb-2 pb-1.5 border-b border-purple-100/50">
+                <span className="flex items-center gap-1.5 text-[10px] font-bold text-purple-600 uppercase tracking-wider">
+                  <Sparkles className="w-3.5 h-3.5 animate-spin" />
+                  <span>AYQENIX Real AI Generating</span>
+                </span>
+                {onCancelGeneration && (
+                  <button
+                    onClick={onCancelGeneration}
+                    className="px-2 py-0.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded text-[10px] font-bold flex items-center gap-1 transition cursor-pointer border border-rose-200"
+                    title="Stop AI generation"
+                  >
+                    <Square className="w-2.5 h-2.5 fill-current" /> Stop
+                  </button>
+                )}
+              </div>
+              <div className="text-xs leading-relaxed font-sans whitespace-pre-wrap font-medium">
+                {streamingMessageText || "Reasoning over prompt..."}
+                <span className="inline-block w-1.5 h-3.5 bg-purple-500 animate-pulse ml-0.5 align-middle" />
+              </div>
+            </div>
+          </motion.div>
+        )}
+
+        {/* AI Error Notification Banner */}
+        {chatError && (
+          <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-xs flex items-center justify-between gap-3 mb-3 animate-shake shadow-xs">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4.5 h-4.5 text-rose-600 shrink-0" />
+              <div className="flex flex-col">
+                <span className="font-bold text-rose-950">Provider Generation Issue</span>
+                <span className="text-[11px] text-rose-700">{chatError}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => {
+                  onClearChatError?.();
+                  const lastUserMsg = [...messages].reverse().find((m) => m.senderId === "user-me");
+                  if (lastUserMsg) {
+                    onSendMessage(lastUserMsg.text, "text");
+                  }
+                }}
+                className="px-3 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition cursor-pointer shadow-xs"
+              >
+                Retry
+              </button>
+              {onClearChatError && (
+                <button
+                  onClick={onClearChatError}
+                  className="text-rose-400 hover:text-rose-700 text-sm font-bold p-1 cursor-pointer"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Bottom scroll anchor ref */}
+        <div ref={messagesEndRef} className="h-2" />
+
         {/* Floating Action Button (FAB) for Quick Actions */}
         <div className="sticky bottom-4 right-4 z-30 flex flex-col items-end gap-2 float-right clear-both my-2 pointer-events-auto">
           <AnimatePresence>
@@ -2242,16 +2396,28 @@ export default function ChatArea({
                 </span>
               </div>
 
-              <button
-                id="regenerate-smart-replies-btn"
-                onClick={handleRegenerateSmartReplies}
-                disabled={isGeneratingSmartReplies}
-                className="flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-indigo-600 hover:bg-slate-200/70 px-2 py-0.5 rounded-lg transition-all duration-150 disabled:opacity-50 cursor-pointer"
-                title="Regenerate context-aware AI smart replies"
-              >
-                <RotateCw className={`w-3 h-3 ${isGeneratingSmartReplies ? "animate-spin text-indigo-600" : ""}`} />
-                <span className="hidden sm:inline">Regenerate</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  id="open-quick-reply-menu-header-btn"
+                  onClick={() => setShowQuickReplyMenu(true)}
+                  className="flex items-center gap-1 text-[10px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-900 border border-indigo-200/80 px-2.5 py-0.5 rounded-lg transition-all duration-150 cursor-pointer shadow-2xs"
+                  title="Open full AI Quick Reply Menu"
+                >
+                  <Zap className="w-3 h-3 text-amber-500 fill-amber-500" />
+                  <span className="hidden sm:inline">Quick Reply Menu</span>
+                </button>
+
+                <button
+                  id="regenerate-smart-replies-btn"
+                  onClick={handleRegenerateSmartReplies}
+                  disabled={isGeneratingSmartReplies}
+                  className="flex items-center gap-1 text-[10px] font-bold text-slate-500 hover:text-indigo-600 hover:bg-slate-200/70 px-2 py-0.5 rounded-lg transition-all duration-150 disabled:opacity-50 cursor-pointer"
+                  title="Regenerate context-aware AI smart replies"
+                >
+                  <RotateCw className={`w-3 h-3 ${isGeneratingSmartReplies ? "animate-spin text-indigo-600" : ""}`} />
+                  <span className="hidden sm:inline">Regenerate</span>
+                </button>
+              </div>
             </div>
 
             <div id="smart-replies-row" className="flex items-center gap-2 overflow-x-auto pb-0.5 pt-0.5 scrollbar-none">
@@ -2432,6 +2598,7 @@ export default function ChatArea({
                   onClick={() => {
                     setShowAttachments(!showAttachments);
                     setShowComposerEmojiPicker(false);
+                    setShowQuickReplyMenu(false);
                   }}
                   className={`p-2.5 rounded-lg transition cursor-pointer ${showAttachments ? "bg-slate-100 text-slate-900" : "text-slate-400 hover:bg-slate-100"}`}
                   title="Attach media or document"
@@ -2474,6 +2641,7 @@ export default function ChatArea({
                   onClick={() => {
                     setShowComposerEmojiPicker(!showComposerEmojiPicker);
                     setShowAttachments(false);
+                    setShowQuickReplyMenu(false);
                   }}
                   className={`p-2.5 rounded-lg transition cursor-pointer ${
                     showComposerEmojiPicker
@@ -2490,6 +2658,51 @@ export default function ChatArea({
                   <EmojiPickerPopover
                     onEmojiSelect={(emoji) => setInputText((prev) => prev + emoji)}
                     onClose={() => setShowComposerEmojiPicker(false)}
+                  />
+                )}
+              </div>
+
+              {/* Quick Reply Menu Trigger Button */}
+              <div className="relative">
+                <button
+                  id="quick-reply-menu-btn"
+                  onClick={() => {
+                    setShowQuickReplyMenu(!showQuickReplyMenu);
+                    setShowComposerEmojiPicker(false);
+                    setShowAttachments(false);
+                  }}
+                  className={`p-2.5 rounded-lg transition cursor-pointer flex items-center gap-1.5 ${
+                    showQuickReplyMenu
+                      ? "bg-amber-100 text-amber-800 ring-2 ring-amber-400 font-bold shadow-2xs"
+                      : "text-slate-400 hover:bg-amber-50 hover:text-amber-600"
+                  }`}
+                  title="Quick Reply Menu (AI-generated suggested responses based on thread)"
+                >
+                  <Zap className={`w-5 h-5 ${showQuickReplyMenu ? "fill-amber-500 text-amber-600" : "text-amber-500"}`} />
+                  <span className="hidden xl:inline-block text-[10px] font-extrabold uppercase tracking-wider text-amber-800 bg-amber-100/90 px-1.5 py-0.5 rounded border border-amber-300">
+                    Quick Reply
+                  </span>
+                </button>
+
+                {/* Quick Reply Menu Popover */}
+                {showQuickReplyMenu && (
+                  <QuickReplyMenu
+                    isOpen={showQuickReplyMenu}
+                    onClose={() => setShowQuickReplyMenu(false)}
+                    lastMessage={lastReceivedMsg}
+                    lastSenderName={lastSender?.name || (chat.type === "ai_chat" ? "AYQENIX Assistant" : chat.name)}
+                    chatId={chat.id}
+                    onSendReply={(replyText) => {
+                      onSendMessage(replyText, "text", { replyToId: replyingMessage?.id });
+                      setReplyingMessage(null);
+                      if (chat?.id) localStorage.removeItem(`aether_chat_draft_${chat.id}`);
+                      setInputText("");
+                    }}
+                    onInsertReply={(replyText) => {
+                      setInputText((prev) => (prev ? `${prev} ${replyText}` : replyText));
+                      const inputEl = document.getElementById("message-composer-input") as HTMLInputElement;
+                      if (inputEl) inputEl.focus();
+                    }}
                   />
                 )}
               </div>
@@ -2517,15 +2730,27 @@ export default function ChatArea({
                 <Mic className="w-5 h-5" />
               </button>
 
-              {/* Submit message button */}
-              <button
-                id="message-submit-btn"
-                onClick={handleSend}
-                disabled={!inputText.trim()}
-                className="p-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl shadow-sm transition"
-              >
-                <Send className="w-4.5 h-4.5" />
-              </button>
+              {/* Submit message or Stop button */}
+              {isStreaming ? (
+                <button
+                  id="message-stop-btn"
+                  onClick={onCancelGeneration}
+                  className="p-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm transition cursor-pointer"
+                  title="Stop generating"
+                >
+                  <Square className="w-4.5 h-4.5 fill-current" />
+                </button>
+              ) : (
+                <button
+                  id="message-submit-btn"
+                  onClick={handleSend}
+                  disabled={!inputText.trim()}
+                  className="p-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl shadow-sm transition cursor-pointer"
+                  title="Send message (Enter)"
+                >
+                  <Send className="w-4.5 h-4.5" />
+                </button>
+              )}
             </>
           )}
 

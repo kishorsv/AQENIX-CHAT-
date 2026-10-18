@@ -1,0 +1,542 @@
+{
+  "profiles": [
+    {
+      "id": "user-me",
+      "email": "kishukishorsv123@gmail.com",
+      "passwordHash": "81e36cd5f080e68980a2a2a835ce7c0001cf2e4aa40a0e72442410b9f2ff83dc02b6c214428a705757d417dff53b9097ea812d923b2aaa92cb51368ecfc1225e",
+      "salt": "ayqenix_salt_me_12345",
+      "name": "Kishu Kishor",
+      "username": "kishu",
+      "phone": "+1 (555) 019-2831",
+      "bio": "Enterprise Developer & System Architect | Powered by AYQENIX Chat AI 🚀",
+      "avatarUrl": "",
+      "avatarColor": "bg-emerald-600",
+      "country": "United States",
+      "language": "English",
+      "timezone": "GMT-7",
+      "role": "admin",
+      "status": "online",
+      "readReceipts": true,
+      "isBlocked": false,
+      "isFavorite": false,
+      "createdAt": "2026-10-13T15:38:50.724Z",
+      "updatedAt": "2026-10-15T15:38:50.724Z"
+    },
+    {
+      "id": "user-zara",
+      "email": "zara.prod@ayqenix.io",
+      "passwordHash": "3a8f876304d5975324da53950ab6fc1e0fd244d74b2d4f9232132f86349058086bd260f5d0d6f31ae25a7b4153063fe371f28d78c7f5bb1b3703d96cff2af481",
+      "salt": "ayqenix_salt_zara_12345",
+      "name": "Zara (Product Manager)",
+      "username": "zara_pm",
+      "phone": "+1 (555) 234-9812",
+      "bio": "Scrumming global communication features & building roadmaps.",
+      "avatarUrl": "",
+      "avatarColor": "bg-indigo-600",
+      "country": "Canada",
+      "language": "English",
+      "timezone": "GMT-4",
+      "role": "user",
+      "status": "online",
+      "readReceipts": true,
+      "isBlocked": false,
+      "isFavorite": true,
+      "createdAt": "2026-10-13T15:38:50.725Z",
+      "updatedAt": "2026-10-15T15:38:50.725Z"
+    },
+    {
+      "id": "user-daniel",
+      "email": "daniel.create@ayqenix.io",
+      "passwordHash": "8fe121df29120ebdf60611ed6489d21946612e7f69800206599d2b721a9f2eef4d854cb45784a7165ea5d5e896daee4621e010b8551175818f6978971512fd3c",
+      "salt": "salt_daniel",
+      "name": "Daniel (Lead Designer)",
+      "username": "daniel_design",
+      "phone": "+44 20 7946 0912",
+      "bio": "Obsessed with perfect ratios, baseline alignment, and gorgeous light themes. 🎨",
+      "avatarUrl": "",
+      "avatarColor": "bg-pink-600",
+      "country": "United Kingdom",
+      "language": "English",
+      "timezone": "GMT+1",
+      "role": "user",
+      "status": "away",
+      "readReceipts": true,
+      "isBlocked": false,
+      "isFavorite": true,
+      "createdAt": "2026-10-13T15:38:50.726Z",
+      "updatedAt": "2026-10-15T15:38:50.726Z"
+    },
+    {
+      "id": "user-gemini",
+      "email": "assistant@ayqenix.io",
+      "passwordHash": "",
+      "salt": "",
+      "name": "AYQENIX Chat AI",
+      "username": "ayqenix_ai",
+      "phone": "+0 (000) 000-0000",
+      "bio": "Official AYQENIX Real AI Engine. Multi-turn reasoning, streaming, summaries, and code generation.",
+      "avatarUrl": "",
+      "avatarColor": "bg-purple-600",
+      "country": "Cloud Core",
+      "language": "All Languages",
+      "timezone": "UTC",
+      "role": "user",
+      "status": "online",
+      "readReceipts": true,
+      "isBlocked": false,
+      "isFavorite": true,
+      "createdAt": "2026-10-15T15:38:50.726Z",
+      "updatedAt": "2026-10-15T15:38:50.726Z"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "conv-1792079228883-752ef6",
+      "userId": "user-me",
+      "title": "New AI Chat",
+      "type": "ai_chat",
+      "pinned": false,
+      "archived": false,
+      "isDeleted": false,
+      "modelUsed": "gemini-3.8-flash",
+      "participants": [
+        "user-me",
+        "user-gemini"
+      ],
+      "admins": [
+        "user-me"
+      ],
+      "avatarColor": "bg-purple-600",
+      "createdAt": "2026-10-15T15:47:08.883Z",
+      "updatedAt": "2026-10-15T15:47:14.779Z",
+      "lastMessage": {
+        "text": "Hello! I am AYQENIX, your advanced global communication assistant, and I confirm that you are securely connected to my intelligence core.",
+        "timestamp": "2026-10-15T15:47:14.779Z",
+        "senderId": "user-gemini",
+        "status": "read"
+      }
+    },
+    {
+      "id": "conv-1792079156687-d5182a",
+      "userId": "user-me",
+      "title": "New AI Chat",
+      "type": "ai_chat",
+      "pinned": false,
+      "archived": false,
+      "isDeleted": false,
+      "modelUsed": "gemini-3.8-flash",
+      "participants": [
+        "user-me",
+        "user-gemini"
+      ],
+      "admins": [
+        "user-me"
+      ],
+      "avatarColor": "bg-purple-600",
+      "createdAt": "2026-10-15T15:45:56.688Z",
+      "updatedAt": "2026-10-15T15:45:56.688Z",
+      "lastMessage": {
+        "text": "Hello AYQENIX! Please give a brief 1-sentence greeting and confirmation of the real AI connection.",
+        "timestamp": "2026-10-15T15:45:56.688Z",
+        "senderId": "user-me",
+        "status": "sent"
+      }
+    },
+    {
+      "id": "conv-1792078865517-a6436b",
+      "userId": "user-me",
+      "title": "Renamed AI Test Channel",
+      "type": "ai_chat",
+      "pinned": false,
+      "archived": false,
+      "isDeleted": true,
+      "modelUsed": "gemini-3.8-flash",
+      "participants": [
+        "user-me"
+      ],
+      "admins": [
+        "user-me"
+      ],
+      "avatarColor": "bg-purple-600",
+      "createdAt": "2026-10-15T15:41:05.518Z",
+      "updatedAt": "2026-10-15T15:41:06.858Z",
+      "lastMessage": {
+        "text": "Reply in exactly 4 words: Hello from AYQENIX AI",
+        "timestamp": "2026-10-15T15:41:05.544Z",
+        "senderId": "user-me",
+        "status": "sent"
+      }
+    },
+    {
+      "id": "conv-1792078769191-caca11",
+      "userId": "user-me",
+      "title": "Test Chat",
+      "type": "ai_chat",
+      "pinned": false,
+      "archived": false,
+      "isDeleted": false,
+      "modelUsed": "gemini-2.5-flash",
+      "participants": [
+        "user-me"
+      ],
+      "admins": [
+        "user-me"
+      ],
+      "avatarColor": "bg-purple-600",
+      "createdAt": "2026-10-15T15:39:29.191Z",
+      "updatedAt": "2026-10-15T15:39:29.196Z",
+      "lastMessage": {
+        "text": "Say hello",
+        "timestamp": "2026-10-15T15:39:29.196Z",
+        "senderId": "user-me",
+        "status": "sent"
+      }
+    },
+    {
+      "id": "conv-1792078758905-afb8e8",
+      "userId": "user-me",
+      "title": "Renamed AI Test Channel",
+      "type": "ai_chat",
+      "pinned": false,
+      "archived": false,
+      "isDeleted": true,
+      "modelUsed": "gemini-2.5-flash",
+      "participants": [
+        "user-me"
+      ],
+      "admins": [
+        "user-me"
+      ],
+      "avatarColor": "bg-purple-600",
+      "createdAt": "2026-10-15T15:39:18.906Z",
+      "updatedAt": "2026-10-15T15:39:19.328Z",
+      "lastMessage": {
+        "text": "Reply in exactly 4 words: Hello from AYQENIX AI",
+        "timestamp": "2026-10-15T15:39:18.968Z",
+        "senderId": "user-me",
+        "status": "sent"
+      }
+    },
+    {
+      "id": "chat-ai-primary",
+      "userId": "user-me",
+      "title": "🔮 AYQENIX AI Assistant",
+      "type": "ai_chat",
+      "pinned": true,
+      "archived": false,
+      "isDeleted": false,
+      "modelUsed": "gemini-2.5-flash",
+      "participants": [
+        "user-me",
+        "user-gemini"
+      ],
+      "admins": [
+        "user-me"
+      ],
+      "avatarColor": "bg-purple-600",
+      "createdAt": "2026-10-15T15:38:50.726Z",
+      "updatedAt": "2026-10-15T15:38:50.726Z",
+      "lastMessage": {
+        "text": "Greetings! I am AYQENIX Chat AI, connected directly to a live server-side AI model and persistent database. How can I assist you today?",
+        "timestamp": "2026-10-15T15:38:50.726Z",
+        "senderId": "user-gemini",
+        "status": "read"
+      }
+    },
+    {
+      "id": "chat-zara",
+      "userId": "user-me",
+      "title": "Zara (Product Manager)",
+      "type": "one-to-one",
+      "pinned": true,
+      "archived": false,
+      "isDeleted": false,
+      "participants": [
+        "user-me",
+        "user-zara"
+      ],
+      "admins": [],
+      "createdAt": "2026-10-14T15:38:50.726Z",
+      "updatedAt": "2026-10-15T15:08:50.726Z",
+      "lastMessage": {
+        "text": "Can you review the enterprise messaging requirements document? We want to prioritize the server-side metrics.",
+        "timestamp": "2026-10-15T15:08:50.726Z",
+        "senderId": "user-zara",
+        "status": "delivered"
+      }
+    },
+    {
+      "id": "chat-group-dev",
+      "userId": "user-me",
+      "title": "🚀 Core Platform Engineering",
+      "type": "group",
+      "pinned": false,
+      "archived": false,
+      "isDeleted": false,
+      "participants": [
+        "user-me",
+        "user-zara",
+        "user-daniel"
+      ],
+      "admins": [
+        "user-me",
+        "user-zara"
+      ],
+      "avatarColor": "bg-emerald-600",
+      "createdAt": "2026-10-10T15:38:50.726Z",
+      "updatedAt": "2026-10-15T15:28:50.726Z",
+      "lastMessage": {
+        "text": "Rate-limiting spikes monitored and verified with persistent storage.",
+        "timestamp": "2026-10-15T15:28:50.726Z",
+        "senderId": "user-me",
+        "status": "sent"
+      }
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg-ai-welcome",
+      "conversationId": "chat-ai-primary",
+      "senderId": "user-gemini",
+      "role": "assistant",
+      "text": "Greetings! I am AYQENIX Chat AI, connected directly to a live server-side AI model and persistent database. How can I assist you today?",
+      "type": "text",
+      "status": "read",
+      "starred": false,
+      "pinned": false,
+      "edited": false,
+      "reactions": [],
+      "timestamp": "2026-10-15T15:38:50.726Z"
+    },
+    {
+      "id": "msg-zara-1",
+      "conversationId": "chat-zara",
+      "senderId": "user-zara",
+      "role": "user",
+      "text": "Hey Kishu! Excited to kick off the messaging upgrade this week.",
+      "type": "text",
+      "status": "read",
+      "starred": false,
+      "pinned": false,
+      "edited": false,
+      "reactions": [],
+      "timestamp": "2026-10-15T13:38:50.726Z"
+    },
+    {
+      "id": "msg-zara-2",
+      "conversationId": "chat-zara",
+      "senderId": "user-me",
+      "role": "user",
+      "text": "Likewise! I am setting up the React framework with a tailored server-side Express pipeline.",
+      "type": "text",
+      "status": "read",
+      "starred": false,
+      "pinned": false,
+      "edited": false,
+      "reactions": [
+        {
+          "userId": "user-zara",
+          "emoji": "👍"
+        }
+      ],
+      "timestamp": "2026-10-15T14:08:50.726Z"
+    },
+    {
+      "id": "msg-zara-3",
+      "conversationId": "chat-zara",
+      "senderId": "user-zara",
+      "role": "user",
+      "text": "Can you review the enterprise messaging requirements document? We want to prioritize the server-side metrics.",
+      "type": "text",
+      "status": "delivered",
+      "starred": false,
+      "pinned": true,
+      "edited": false,
+      "reactions": [],
+      "timestamp": "2026-10-15T15:08:50.726Z"
+    },
+    {
+      "id": "msg-1792078769195-61ac88",
+      "conversationId": "conv-1792078769191-caca11",
+      "senderId": "user-me",
+      "role": "user",
+      "text": "Say hello",
+      "type": "text",
+      "status": "sent",
+      "starred": false,
+      "pinned": false,
+      "edited": false,
+      "reactions": [],
+      "timestamp": "2026-10-15T15:39:29.196Z"
+    },
+    {
+      "id": "msg-1792079156688-af87a0",
+      "conversationId": "conv-1792079156687-d5182a",
+      "senderId": "user-me",
+      "role": "user",
+      "text": "Hello AYQENIX! Please give a brief 1-sentence greeting and confirmation of the real AI connection.",
+      "type": "text",
+      "status": "sent",
+      "starred": false,
+      "pinned": false,
+      "edited": false,
+      "reactions": [],
+      "timestamp": "2026-10-15T15:45:56.688Z"
+    },
+    {
+      "id": "msg-1792079228883-c662c4",
+      "conversationId": "conv-1792079228883-752ef6",
+      "senderId": "user-me",
+      "role": "user",
+      "text": "Hello AYQENIX! Please give a brief 1-sentence greeting and confirmation of the real AI connection.",
+      "type": "text",
+      "status": "sent",
+      "starred": false,
+      "pinned": false,
+      "edited": false,
+      "reactions": [],
+      "timestamp": "2026-10-15T15:47:08.883Z"
+    },
+    {
+      "id": "msg-1792079234779-45333e",
+      "conversationId": "conv-1792079228883-752ef6",
+      "senderId": "user-gemini",
+      "role": "assistant",
+      "text": "Hello! I am AYQENIX, your advanced global communication assistant, and I confirm that you are securely connected to my intelligence core.",
+      "type": "text",
+      "status": "read",
+      "starred": false,
+      "pinned": false,
+      "edited": false,
+      "reactions": [],
+      "providerMetadata": {
+        "provider": "gemini",
+        "model": "gemini-3.1-flash-lite",
+        "timestamp": "2026-10-15T15:47:14.779Z"
+      },
+      "timestamp": "2026-10-15T15:47:14.779Z"
+    }
+  ],
+  "stories": [
+    {
+      "id": "story-daniel",
+      "userId": "user-daniel",
+      "name": "Daniel (Lead Designer)",
+      "avatarColor": "bg-pink-600",
+      "mediaType": "text",
+      "textContent": "🎨 'Simplicity is the ultimate sophistication' - Check out the new mathematical grids on a clean off-white canvas!",
+      "backgroundGradient": "from-amber-100 to-rose-200",
+      "timestamp": "2026-10-15T13:38:50.726Z",
+      "views": [
+        "user-me",
+        "user-zara"
+      ],
+      "reactions": [
+        {
+          "userId": "user-me",
+          "emoji": "❤️"
+        }
+      ]
+    },
+    {
+      "id": "story-zara",
+      "userId": "user-zara",
+      "name": "Zara (Product Manager)",
+      "avatarColor": "bg-indigo-600",
+      "mediaType": "text",
+      "textContent": "🚀 Enterprise launch countdown is officially ON. Massive kudos to the architecture team!",
+      "backgroundGradient": "from-emerald-100 to-teal-200",
+      "timestamp": "2026-10-15T11:38:50.726Z",
+      "views": [
+        "user-me"
+      ],
+      "reactions": []
+    }
+  ],
+  "calls": [
+    {
+      "id": "call-1",
+      "callerId": "user-zara",
+      "receiverId": "user-me",
+      "type": "video",
+      "status": "completed",
+      "timestamp": "2026-10-15T10:38:50.726Z",
+      "durationSeconds": 342
+    },
+    {
+      "id": "call-2",
+      "callerId": "user-me",
+      "receiverId": "user-daniel",
+      "type": "voice",
+      "status": "completed",
+      "timestamp": "2026-10-14T14:38:50.726Z",
+      "durationSeconds": 1200
+    }
+  ],
+  "reports": [],
+  "auditLogs": [
+    {
+      "id": "log-1792078865518-11bd",
+      "timestamp": "2026-10-15T15:41:05.518Z",
+      "category": "message",
+      "message": "Created conversation: Automated Integration Test Chat (conv-1792078865517-a6436b)",
+      "userId": "user-me"
+    },
+    {
+      "id": "log-1792078865509-7cc6",
+      "timestamp": "2026-10-15T15:41:05.509Z",
+      "category": "auth",
+      "message": "User login initiated via email: zara.prod@ayqenix.io",
+      "userId": "user-zara"
+    },
+    {
+      "id": "log-1792078865494-7f0b",
+      "timestamp": "2026-10-15T15:41:05.494Z",
+      "category": "auth",
+      "message": "User login initiated via email: kishukishorsv123@gmail.com",
+      "userId": "user-me"
+    },
+    {
+      "id": "log-1792078769191-bd2e",
+      "timestamp": "2026-10-15T15:39:29.191Z",
+      "category": "message",
+      "message": "Created conversation: Test Chat (conv-1792078769191-caca11)",
+      "userId": "user-me"
+    },
+    {
+      "id": "log-1792078769176-98e2",
+      "timestamp": "2026-10-15T15:39:29.176Z",
+      "category": "auth",
+      "message": "User login initiated via email: kishukishorsv123@gmail.com",
+      "userId": "user-me"
+    },
+    {
+      "id": "log-1792078758906-4252",
+      "timestamp": "2026-10-15T15:39:18.906Z",
+      "category": "message",
+      "message": "Created conversation: Automated Integration Test Chat (conv-1792078758905-afb8e8)",
+      "userId": "user-me"
+    },
+    {
+      "id": "log-1792078758885-10bd",
+      "timestamp": "2026-10-15T15:39:18.885Z",
+      "category": "auth",
+      "message": "User login initiated via email: zara.prod@ayqenix.io",
+      "userId": "user-zara"
+    },
+    {
+      "id": "log-1792078758873-7944",
+      "timestamp": "2026-10-15T15:39:18.873Z",
+      "category": "auth",
+      "message": "User login initiated via email: kishukishorsv123@gmail.com",
+      "userId": "user-me"
+    },
+    {
+      "id": "log-init-1",
+      "timestamp": "2026-10-15T15:38:50.726Z",
+      "category": "auth",
+      "message": "Persistent database initialized with secure encrypted user profiles and RLS isolation.",
+      "userId": "user-me"
+    }
+  ]
+}

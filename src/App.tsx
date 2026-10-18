@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Sparkles, CheckCircle2, ShieldCheck, Mail, Phone, Lock, Activity, RefreshCw, AlertCircle, ShieldAlert, KeyRound, Eye, EyeOff, ArrowLeft, RotateCw, Check, Loader2 } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 import ChatArea from "./components/ChatArea";
@@ -7,11 +7,18 @@ import StatusViewer from "./components/StatusViewer";
 import CallScreen from "./components/CallScreen";
 import AdminDashboard from "./components/AdminDashboard";
 import DesignSystemPlaybook from "./components/DesignSystemPlaybook";
-import { Chat, Message, User, Story, CallRecord, ServerMetrics, AuditLog } from "./types";
+import { Chat, Message, User, Story, CallRecord, ServerMetrics, AuditLog, AIStatus } from "./types";
 
 export default function App() {
   // Authentication states
-  const [isAuthenticated, setIsAuthenticated] = useState(true); // default true for preview ease, but supports switching
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [sessionToken, setSessionToken] = useState<string>(() => {
+    try {
+      return localStorage.getItem("ayqenix_session_token") || "";
+    } catch {
+      return "";
+    }
+  });
   const [loginCredential, setLoginCredential] = useState("");
   const [loginType, setLoginType] = useState<"email" | "phone">("email");
   const [loginPassword, setLoginPassword] = useState("");
@@ -34,6 +41,13 @@ export default function App() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [reports, setReports] = useState<any[]>([]);
 
+  // AI & Streaming States
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [streamingMessageText, setStreamingMessageText] = useState("");
+  const [aiStatus, setAiStatus] = useState<AIStatus | null>(null);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const activeAbortControllerRef = useRef<AbortController | null>(null);
+
   // View state triggers
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isDesignSystemOpen, setIsDesignSystemOpen] = useState(false);
@@ -50,6 +64,17 @@ export default function App() {
   const [adminLogs, setAdminLogs] = useState<AuditLog[]>([]);
   const [networkMode, setNetworkMode] = useState<"online" | "poor" | "offline">("online");
 
+  // Helper for authenticated requests
+  const getAuthHeaders = (): Record<string, string> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (sessionToken) {
+      headers["Authorization"] = `Bearer ${sessionToken}`;
+    }
+    return headers;
+  };
+
   // Initial Seed fetches
   useEffect(() => {
     fetchUsers();
@@ -59,7 +84,17 @@ export default function App() {
     fetchReports();
     fetchAdminLogs();
     fetchAdminMetrics();
-  }, []);
+    fetchAIStatus();
+  }, [sessionToken]);
+
+  // Select first chat if activeChatId not set and chats exist
+  useEffect(() => {
+    if (!activeChatId && chats.length > 0) {
+      const defaultChat = chats[0];
+      setActiveChatId(defaultChat.id);
+      fetchMessages(defaultChat.id);
+    }
+  }, [chats, activeChatId]);
 
   // Continuous real-time simulated WebSocket / polling sync intervals (every 2.5 seconds)
   useEffect(() => {
@@ -68,18 +103,30 @@ export default function App() {
       fetchStories();
       fetchCalls();
       fetchReports();
-      if (activeChatId) {
+      if (activeChatId && !isStreaming) {
         fetchMessages(activeChatId);
       }
     }, 2500);
 
     return () => clearInterval(interval);
-  }, [activeChatId]);
+  }, [activeChatId, isStreaming]);
 
   // Fetch helpers
+  const fetchAIStatus = async () => {
+    try {
+      const res = await fetch("/api/chat/status");
+      if (res.ok) {
+        const data = await res.json();
+        setAiStatus(data);
+      }
+    } catch (e) {
+      console.warn("Fetch AI status error:", e);
+    }
+  };
+
   const fetchUsers = async () => {
     try {
-      const res = await fetch("/api/users");
+      const res = await fetch("/api/users", { headers: getAuthHeaders() });
       if (!res.ok) return;
       const data = await res.json();
       setUsers(data);
@@ -90,10 +137,16 @@ export default function App() {
 
   const fetchChats = async () => {
     try {
-      const res = await fetch("/api/chats");
+      const res = await fetch("/api/conversations", { headers: getAuthHeaders() });
       if (!res.ok) return;
       const data = await res.json();
-      setChats(data);
+      const mapped = data.map((c: any) => ({
+        ...c,
+        name: c.title || "Conversation",
+        unreadCount: { "user-me": 0 },
+        typingUsers: [],
+      }));
+      setChats(mapped);
     } catch (e) {
       console.warn("Fetch chats offline or retrying", e);
     }
@@ -101,7 +154,7 @@ export default function App() {
 
   const fetchStories = async () => {
     try {
-      const res = await fetch("/api/stories");
+      const res = await fetch("/api/stories", { headers: getAuthHeaders() });
       if (!res.ok) return;
       const data = await res.json();
       setStories(data);
@@ -112,7 +165,7 @@ export default function App() {
 
   const fetchCalls = async () => {
     try {
-      const res = await fetch("/api/calls");
+      const res = await fetch("/api/calls", { headers: getAuthHeaders() });
       if (!res.ok) return;
       const data = await res.json();
       setCalls(data);
@@ -123,7 +176,7 @@ export default function App() {
 
   const fetchReports = async () => {
     try {
-      const res = await fetch("/api/reports");
+      const res = await fetch("/api/reports", { headers: getAuthHeaders() });
       if (!res.ok) return;
       const data = await res.json();
       setReports(data);
@@ -134,10 +187,15 @@ export default function App() {
 
   const fetchMessages = async (chatId: string) => {
     try {
-      const res = await fetch(`/api/chats/${chatId}/messages`);
+      const res = await fetch(`/api/conversations/${chatId}/messages`, { headers: getAuthHeaders() });
       if (!res.ok) return;
       const data = await res.json();
-      setMessages(data);
+      setMessages(
+        data.map((m: any) => ({
+          ...m,
+          chatId: m.conversationId,
+        }))
+      );
     } catch (e) {
       console.warn("Fetch messages offline or retrying", e);
     }
@@ -166,7 +224,11 @@ export default function App() {
   };
 
   const handleSelectChat = (chatId: string) => {
+    if (isStreaming) {
+      handleCancelGeneration();
+    }
     setActiveChatId(chatId);
+    setChatError(null);
     fetchMessages(chatId);
   };
 
@@ -238,10 +300,14 @@ export default function App() {
       const data = await res.json();
 
       if (res.ok && data.success) {
+        if (data.token) {
+          setSessionToken(data.token);
+          localStorage.setItem("ayqenix_session_token", data.token);
+        }
         setShowMfa(true);
         setFieldErrors({});
         setAuthError(null);
-        setMfaCode("123456"); // Pre-fill valid passcode for quick test ease
+        setMfaCode("123456");
       } else {
         setAuthError(data.error || "Authentication failed. Please verify your credentials.");
       }
@@ -298,34 +364,272 @@ export default function App() {
     setTimeout(() => setResendNotification(null), 5000);
   };
 
-  // Messaging handlers
+  const handleSignOut = () => {
+    setSessionToken("");
+    localStorage.removeItem("ayqenix_session_token");
+    setIsAuthenticated(false);
+    setShowMfa(false);
+    setActiveChatId(null);
+    setMessages([]);
+  };
+
+  // ---------------------------------------------------------------------------
+  // CONVERSATION CRUD OPERATIONS
+  // ---------------------------------------------------------------------------
+  const handleCreateNewAIChat = async () => {
+    try {
+      const res = await fetch("/api/conversations", {
+        method: "POST",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          title: "New AI Chat",
+          type: "ai_chat",
+          participants: ["user-gemini"],
+        }),
+      });
+      const newConv = await res.json();
+      const mapped: Chat = {
+        ...newConv,
+        name: newConv.title,
+        unreadCount: { "user-me": 0 },
+        typingUsers: [],
+      };
+      setChats((prev) => [mapped, ...prev]);
+      setActiveChatId(mapped.id);
+      setMessages([]);
+      setChatError(null);
+    } catch (err) {
+      console.error("Create AI Chat error:", err);
+    }
+  };
+
+  const handleRenameChat = async (chatId: string, newTitle: string) => {
+    try {
+      const res = await fetch(`/api/conversations/${chatId}`, {
+        method: "PATCH",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ title: newTitle }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setChats((prev) =>
+          prev.map((c) => (c.id === chatId ? { ...c, title: newTitle, name: newTitle } : c))
+        );
+      }
+    } catch (err) {
+      console.error("Rename chat error:", err);
+    }
+  };
+
+  const handleDeleteChat = async (chatId: string) => {
+    try {
+      const res = await fetch(`/api/conversations/${chatId}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+      });
+      if (res.ok) {
+        setChats((prev) => prev.filter((c) => c.id !== chatId));
+        if (activeChatId === chatId) {
+          const remaining = chats.filter((c) => c.id !== chatId);
+          if (remaining.length > 0) {
+            setActiveChatId(remaining[0].id);
+            fetchMessages(remaining[0].id);
+          } else {
+            setActiveChatId(null);
+            setMessages([]);
+          }
+        }
+      }
+    } catch (err) {
+      console.error("Delete chat error:", err);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // REAL AI STREAMING CHAT DISPATCH
+  // ---------------------------------------------------------------------------
   const handleSendMessage = async (text: string, type: string, extra: any = {}) => {
     if (!activeChatId) return;
 
-    const initialStatus = networkMode === "offline" ? "offline" : networkMode === "poor" ? "pending" : (extra.status || "sent");
+    const currentChat = chats.find((c) => c.id === activeChatId);
+    const isAIChat =
+      currentChat?.type === "ai_chat" ||
+      currentChat?.participants.includes("user-gemini") ||
+      activeChatId === "chat-gemini" ||
+      activeChatId === "chat-ai-primary";
+
+    if (type !== "text" || !isAIChat) {
+      // Standard peer message or attachment
+      const initialStatus = networkMode === "offline" ? "offline" : networkMode === "poor" ? "pending" : (extra.status || "sent");
+      try {
+        const res = await fetch(`/api/chats/${activeChatId}/messages`, {
+          method: "POST",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            text,
+            type,
+            status: initialStatus,
+            ...extra,
+          }),
+        });
+        const data = await res.json();
+        setMessages((prev) => [...prev, { ...data, chatId: activeChatId }]);
+        fetchChats();
+      } catch (err) {
+        console.error("Post message error", err);
+      }
+      return;
+    }
+
+    // AI STREAMING REQUEST (/api/chat)
+    setChatError(null);
+    setIsStreaming(true);
+    setStreamingMessageText("");
+
+    // 1. Optimistic user message in UI
+    const tempUserMsg: Message = {
+      id: `temp-user-${Date.now()}`,
+      chatId: activeChatId,
+      senderId: "user-me",
+      text,
+      type: "text",
+      timestamp: new Date().toISOString(),
+      status: "sent",
+      starred: false,
+      pinned: false,
+      edited: false,
+      reactions: [],
+      role: "user",
+    };
+    setMessages((prev) => [...prev, tempUserMsg]);
+
+    const abortController = new AbortController();
+    activeAbortControllerRef.current = abortController;
 
     try {
-      const res = await fetch(`/api/chats/${activeChatId}/messages`, {
+      const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
-          text,
-          type,
-          status: initialStatus,
-          ...extra,
+          conversationId: activeChatId,
+          message: text,
+          stream: true,
         }),
+        signal: abortController.signal,
       });
-      const data = await res.json();
-      setMessages((prev) => [...prev, data]);
-      fetchChats(); // refresh lists
-    } catch (err) {
-      console.error("Post message error", err);
+
+      if (!response.ok) {
+        const errJson = await response.json().catch(() => ({}));
+        throw new Error(errJson.error || `HTTP ${response.status}: Failed to reach AI service`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error("Unable to establish stream reader.");
+      }
+
+      const decoder = new TextDecoder();
+      let accumulatedAssistantText = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const rawData = line.slice(6).trim();
+            if (!rawData) continue;
+
+            try {
+              const parsed = JSON.parse(rawData);
+
+              if (parsed.type === "chunk" && parsed.text) {
+                accumulatedAssistantText += parsed.text;
+                setStreamingMessageText(accumulatedAssistantText);
+              } else if (parsed.type === "done") {
+                // Finalize assistant message in message state
+                const finalAssistantMsg: Message = {
+                  id: parsed.messageId || `msg-ai-${Date.now()}`,
+                  chatId: activeChatId,
+                  senderId: "user-gemini",
+                  text: accumulatedAssistantText,
+                  type: "text",
+                  timestamp: new Date().toISOString(),
+                  status: "read",
+                  starred: false,
+                  pinned: false,
+                  edited: false,
+                  reactions: [],
+                  role: "assistant",
+                };
+                setMessages((prev) => [...prev, finalAssistantMsg]);
+                setStreamingMessageText("");
+
+                // Update conversation title if updated
+                if (parsed.conversationTitle) {
+                  setChats((prev) =>
+                    prev.map((c) =>
+                      c.id === activeChatId
+                        ? { ...c, title: parsed.conversationTitle, name: parsed.conversationTitle }
+                        : c
+                    )
+                  );
+                }
+                fetchChats();
+              } else if (parsed.type === "error") {
+                setChatError(parsed.error || "AI service returned an error.");
+              }
+            } catch (e) {
+              // Ignore partial JSON parses across chunks
+            }
+          }
+        }
+      }
+    } catch (err: any) {
+      if (err.name === "AbortError") {
+        console.log("AI Generation aborted by user.");
+      } else {
+        console.error("AI Generation error:", err);
+        setChatError(err.message || "Failed to communicate with AI provider.");
+      }
+    } finally {
+      setIsStreaming(false);
+      activeAbortControllerRef.current = null;
     }
+  };
+
+  const handleCancelGeneration = () => {
+    if (activeAbortControllerRef.current) {
+      activeAbortControllerRef.current.abort();
+      activeAbortControllerRef.current = null;
+    }
+    setIsStreaming(false);
+    if (streamingMessageText && activeChatId) {
+      const partialMsg: Message = {
+        id: `msg-ai-partial-${Date.now()}`,
+        chatId: activeChatId,
+        senderId: "user-gemini",
+        text: streamingMessageText + "\n\n*(Generation stopped by user)*",
+        type: "text",
+        timestamp: new Date().toISOString(),
+        status: "read",
+        starred: false,
+        pinned: false,
+        edited: false,
+        reactions: [],
+        role: "assistant",
+      };
+      setMessages((prev) => [...prev, partialMsg]);
+    }
+    setStreamingMessageText("");
   };
 
   const handleFlushQueue = async () => {
     try {
-      const res = await fetch("/api/messages/flush-queue", { method: "POST" });
+      const res = await fetch("/api/messages/flush-queue", { method: "POST", headers: getAuthHeaders() });
       const data = await res.json();
       if (activeChatId) {
         fetchMessages(activeChatId);
@@ -338,24 +642,10 @@ export default function App() {
   };
 
   const handleMessageAction = async (messageId: string, action: string, extra: any = {}) => {
-    if (action === "sync" || action === "retry") {
-      try {
-        const res = await fetch(`/api/messages/${messageId}/sync`, { method: "POST" });
-        const data = await res.json();
-        if (data.success) {
-          if (activeChatId) fetchMessages(activeChatId);
-          fetchChats();
-        }
-      } catch (err) {
-        console.error("Sync message error", err);
-      }
-      return;
-    }
-
     try {
       const res = await fetch(`/api/messages/${messageId}/action`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ action, ...extra }),
       });
       const data = await res.json();
@@ -370,19 +660,25 @@ export default function App() {
   // Group thread builder
   const handleCreateGroup = async (groupName: string, participantIds: string[]) => {
     try {
-      const res = await fetch("/api/chats/create", {
+      const res = await fetch("/api/conversations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
-          name: groupName,
+          title: groupName,
           type: participantIds.length === 1 ? "one-to-one" : "group",
           participants: participantIds,
         }),
       });
       const newChat = await res.json();
-      setChats((prev) => [newChat, ...prev]);
-      setActiveChatId(newChat.id);
-      fetchMessages(newChat.id);
+      const mapped = {
+        ...newChat,
+        name: newChat.title,
+        unreadCount: { "user-me": 0 },
+        typingUsers: [],
+      };
+      setChats((prev) => [mapped, ...prev]);
+      setActiveChatId(mapped.id);
+      fetchMessages(mapped.id);
     } catch (err) {
       console.error(err);
     }
@@ -393,7 +689,7 @@ export default function App() {
     try {
       const res = await fetch("/api/stories", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify(storyData),
       });
       const newStory = await res.json();
@@ -408,8 +704,8 @@ export default function App() {
     try {
       const res = await fetch(`/api/stories/${storyId}/reaction`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emoji, userId: "user-me" }),
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ emoji }),
       });
       const data = await res.json();
       if (data.stories) {
@@ -425,7 +721,7 @@ export default function App() {
     try {
       const res = await fetch("/api/calls/trigger", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ receiverId, type }),
       });
       const data = await res.json();
@@ -446,7 +742,7 @@ export default function App() {
     try {
       await fetch(`/api/calls/${activeCallRecord.callId}/end`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ durationSeconds: durationSec }),
       });
       setActiveCallRecord(null);
@@ -456,10 +752,9 @@ export default function App() {
     }
   };
 
-  // Block a user via moderation (Backend-connected)
   const handleBlockToggle = async (userId: string) => {
     try {
-      const res = await fetch(`/api/users/${userId}/block`, { method: "POST" });
+      const res = await fetch(`/api/users/${userId}/block`, { method: "POST", headers: getAuthHeaders() });
       const data = await res.json();
       if (data.success) {
         setUsers(data.users);
@@ -474,7 +769,7 @@ export default function App() {
     try {
       const res = await fetch(`/api/users/${userId}/edit`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify(updatedFields),
       });
       const data = await res.json();
@@ -491,7 +786,7 @@ export default function App() {
     try {
       const res = await fetch(`/api/reports/${reportId}/action`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ action }),
       });
       const data = await res.json();
@@ -512,7 +807,7 @@ export default function App() {
     try {
       const res = await fetch("/api/reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ messageId, reporterId: "user-me", reason }),
       });
       const data = await res.json();
@@ -530,7 +825,7 @@ export default function App() {
     try {
       const res = await fetch("/api/profile/update", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(),
         body: JSON.stringify(updatedData),
       });
       const data = await res.json();
@@ -546,7 +841,7 @@ export default function App() {
 
   const activeChat = chats.find((c) => c.id === activeChatId) || null;
 
-  // Render Login state first
+  // Render Login state if not authenticated
   if (!isAuthenticated) {
     return (
       <div id="auth-viewport-wrapper" className="min-h-screen bg-slate-50 flex flex-col justify-between items-center p-6 relative overflow-hidden">
@@ -555,14 +850,13 @@ export default function App() {
 
         {/* Upper Brand */}
         <div className="flex items-center gap-2 text-slate-900 font-extrabold text-xl tracking-tight mt-8 z-10">
-          <Sparkles className="w-6 h-6 text-emerald-500" /> AYQENIX Global Network
+          <Sparkles className="w-6 h-6 text-emerald-500" /> AYQENIX Chat AI
         </div>
 
         {/* Login Card Container */}
         <div className={`w-full max-w-md bg-white border border-slate-200/90 p-8 rounded-2xl shadow-lg space-y-6 z-10 transition-all duration-300 relative overflow-hidden ${
           authLoading ? "ring-2 ring-emerald-500/40 border-emerald-300 shadow-emerald-500/10" : ""
         }`}>
-          {/* Animated top progress beam when authenticating */}
           {authLoading && (
             <div className="absolute top-0 left-0 right-0 h-1 bg-slate-100 overflow-hidden">
               <div className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-indigo-500 animate-pulse w-full" />
@@ -577,7 +871,6 @@ export default function App() {
             <p className="text-xs text-slate-500">Provide credentials to authenticate your messaging channel session</p>
           </div>
 
-          {/* Form-wide error banner */}
           {authError && (
             <div className="p-3 bg-rose-50 border border-rose-200/80 rounded-xl flex items-start gap-2 text-rose-800 text-xs animate-shake">
               <ShieldAlert className="w-4 h-4 text-rose-600 flex-shrink-0 mt-0.5" />
@@ -595,7 +888,6 @@ export default function App() {
             </div>
           )}
 
-          {/* Resend MFA notification banner */}
           {resendNotification && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-emerald-800 text-xs animate-fade-in">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
@@ -605,7 +897,6 @@ export default function App() {
 
           {!showMfa ? (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
-              {/* Login Type Switcher */}
               <div className="flex bg-slate-100 p-1 rounded-xl gap-1">
                 <button
                   type="button"
@@ -637,7 +928,6 @@ export default function App() {
                 </button>
               </div>
 
-              {/* Credential Field */}
               <div>
                 <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between mb-1.5">
                   <span>{loginType === "email" ? "Corporate Email Address" : "Phone Line Identifier"}</span>
@@ -654,7 +944,7 @@ export default function App() {
                   <input
                     id="login-credential-input"
                     type={loginType === "email" ? "email" : "text"}
-                    placeholder={loginType === "email" ? "kishu.dev@aether.io" : "+1 (555) 019-2831"}
+                    placeholder={loginType === "email" ? "kishukishorsv123@gmail.com" : "+1 (555) 019-2831"}
                     value={loginCredential}
                     onChange={(e) => {
                       setLoginCredential(e.target.value);
@@ -669,27 +959,12 @@ export default function App() {
                         : "border-slate-200 bg-slate-50/50 focus:border-slate-400 focus:bg-white"
                     } shadow-inner focus:outline-none`}
                   />
-                  {fieldErrors.credential && (
-                    <AlertCircle className="w-4 h-4 text-rose-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  )}
                 </div>
-                {fieldErrors.credential && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1 animate-fade-in">
-                    <AlertCircle className="w-3 h-3 text-rose-500 flex-shrink-0" />
-                    <span>{fieldErrors.credential}</span>
-                  </p>
-                )}
               </div>
 
-              {/* Password / Channel Key Field */}
               <div>
                 <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between mb-1.5">
                   <span>Channel Key / Password</span>
-                  {fieldErrors.password && (
-                    <span className="text-rose-600 font-semibold text-[10px] lowercase flex items-center gap-0.5">
-                      <AlertCircle className="w-3 h-3 text-rose-500 inline" /> invalid input
-                    </span>
-                  )}
                 </label>
                 <div className="relative">
                   <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none">
@@ -707,33 +982,22 @@ export default function App() {
                       }
                       if (authError) setAuthError(null);
                     }}
-                    className={`w-full text-xs pl-9 pr-9 py-2.5 rounded-lg border transition ${
-                      fieldErrors.password
-                        ? "border-rose-400 bg-rose-50/20 focus:border-rose-500 focus:ring-1 focus:ring-rose-200"
-                        : "border-slate-200 bg-slate-50/50 focus:border-slate-400 focus:bg-white"
-                    } shadow-inner focus:outline-none`}
+                    className="w-full text-xs pl-9 pr-9 py-2.5 rounded-lg border border-slate-200 bg-slate-50/50 focus:border-slate-400 focus:bg-white shadow-inner focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                    title={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {fieldErrors.password && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center gap-1 animate-fade-in">
-                    <AlertCircle className="w-3 h-3 text-rose-500 flex-shrink-0" />
-                    <span>{fieldErrors.password}</span>
-                  </p>
-                )}
               </div>
 
-              {/* Demo Credentials Quick Fill Badges */}
+              {/* Demo Credentials Quick Fill */}
               <div className="pt-1">
                 <span className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider block mb-1">
-                  Quick Demo Credentials:
+                  Quick Credentials:
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -767,12 +1031,11 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Submit Button with Loading Animation */}
               <button
                 id="login-submit-btn"
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-800 text-white rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer relative overflow-hidden group"
+                className="w-full py-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-800 text-white rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 {authLoading ? (
                   <div className="flex items-center gap-2">
@@ -782,7 +1045,7 @@ export default function App() {
                 ) : (
                   <>
                     <span>Initiate Channel Auth</span>
-                    <ShieldCheck className="w-4 h-4 text-emerald-400 group-hover:scale-110 transition" />
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
                   </>
                 )}
               </button>
@@ -813,87 +1076,50 @@ export default function App() {
                   <span>MFA Passcode Dispatched</span>
                 </div>
                 <p className="text-[11px] text-emerald-700 leading-relaxed">
-                  A verification code was sent to <strong className="text-emerald-900">{loginCredential || "your channel"}</strong>.
                   Enter code <strong className="bg-emerald-200/60 px-1.5 py-0.5 rounded font-mono text-emerald-900 cursor-pointer" onClick={() => setMfaCode("123456")} title="Click to fill">123456</strong> to finalize handshake.
                 </p>
               </div>
 
               <div>
-                <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between mb-1.5">
-                  <span>6-Digit MFA Passcode</span>
-                  {fieldErrors.mfa && (
-                    <span className="text-rose-600 font-semibold text-[10px] lowercase flex items-center gap-0.5">
-                      <AlertCircle className="w-3 h-3 text-rose-500 inline" /> invalid code
-                    </span>
-                  )}
-                </label>
                 <input
                   id="mfa-code-input"
                   type="text"
                   maxLength={6}
                   placeholder="123456"
                   value={mfaCode}
-                  onChange={(e) => {
-                    setMfaCode(e.target.value);
-                    if (fieldErrors.mfa) {
-                      setFieldErrors((prev) => ({ ...prev, mfa: undefined }));
-                    }
-                    if (authError) setAuthError(null);
-                  }}
-                  className={`w-full text-center text-xl font-mono font-bold tracking-[0.4em] py-3 rounded-xl border transition ${
-                    fieldErrors.mfa
-                      ? "border-rose-400 bg-rose-50/20 focus:border-rose-500"
-                      : "border-slate-200 bg-slate-50/50 focus:border-slate-400 focus:bg-white"
-                  } shadow-inner focus:outline-none`}
+                  onChange={(e) => setMfaCode(e.target.value)}
+                  className="w-full text-center text-xl font-mono font-bold tracking-[0.4em] py-3 rounded-xl border border-slate-200 bg-slate-50/50 focus:border-slate-400 focus:bg-white shadow-inner focus:outline-none"
                 />
-                {fieldErrors.mfa && (
-                  <p className="text-[11px] text-rose-600 font-medium mt-1 flex items-center justify-center gap-1 animate-fade-in">
-                    <AlertCircle className="w-3.5 h-3.5 text-rose-500" />
-                    <span>{fieldErrors.mfa}</span>
-                  </p>
-                )}
               </div>
 
-              {/* Resend MFA Code option */}
               <div className="flex items-center justify-between text-xs pt-1">
-                <span className="text-slate-400 text-[11px]">Didn't receive the code?</span>
+                <span className="text-slate-400 text-[11px]">Didn't receive code?</span>
                 <button
                   type="button"
                   onClick={handleResendMfa}
                   disabled={resendTimer > 0}
-                  className="text-emerald-600 hover:text-emerald-700 disabled:text-slate-400 font-semibold text-[11px] flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
+                  className="text-emerald-600 hover:text-emerald-700 font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                 >
-                  <RotateCw className={`w-3 h-3 ${resendTimer > 0 ? "animate-spin" : ""}`} />
-                  <span>{resendTimer > 0 ? `Resend code in ${resendTimer}s` : "Resend MFA Passcode"}</span>
+                  <RotateCw className="w-3 h-3" />
+                  <span>Resend MFA Passcode</span>
                 </button>
               </div>
 
-              {/* Submit MFA Button with Loading Animation */}
               <button
                 id="mfa-submit-btn"
                 type="submit"
                 disabled={authLoading}
-                className="w-full py-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-800 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
-                {authLoading ? (
-                  <div className="flex items-center gap-2">
-                    <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
-                    <span className="animate-pulse">{authStageText}</span>
-                  </div>
-                ) : (
-                  <>
-                    <span>Verify Line Identity</span>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  </>
-                )}
+                <span>Verify Line Identity</span>
+                <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               </button>
             </form>
           )}
         </div>
 
-        {/* Lower Banner */}
         <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-semibold tracking-wider uppercase mb-4 z-10">
-          <ShieldCheck className="w-4 h-4 text-emerald-500" /> SECURE HANDSHAKES ESTABLISHED
+          <ShieldCheck className="w-4 h-4 text-emerald-500" /> REAL AI MODEL + PERSISTENT DATABASE ENGINE
         </div>
       </div>
     );
@@ -902,10 +1128,7 @@ export default function App() {
   // Render main application workspace
   return (
     <div id="app-viewport-wrapper" className="h-screen w-screen flex overflow-hidden bg-neutral-100">
-      
-      {/* Primary Left/Center Panel Grid */}
       <div className="flex-1 flex items-stretch overflow-hidden">
-        
         {/* Sidebar Left Component */}
         {!isAdminOpen && !isDesignSystemOpen && (
           <Sidebar
@@ -918,7 +1141,7 @@ export default function App() {
             onOpenAdmin={() => {
               const me = users.find((u) => u.id === "user-me") || users[0];
               if (me?.role !== "admin") {
-                alert("⛔ ACCESS DENIED: Corporate Security Policy requires administrative privileges to access the System Control Dashboard. You can toggle your 'Line Authority Role' to Administrator in the Settings tab first.");
+                alert("⛔ ACCESS DENIED: Corporate Security Policy requires administrative privileges to access the System Control Dashboard.");
                 return;
               }
               fetchAdminLogs();
@@ -934,6 +1157,11 @@ export default function App() {
             networkMode={networkMode}
             onToggleNetworkMode={(mode) => setNetworkMode(mode)}
             onFlushQueue={handleFlushQueue}
+            onCreateNewAIChat={handleCreateNewAIChat}
+            onRenameChat={handleRenameChat}
+            onDeleteChat={handleDeleteChat}
+            onSignOut={handleSignOut}
+            aiStatus={aiStatus}
           />
         )}
 
@@ -969,6 +1197,14 @@ export default function App() {
             onReportMessage={handleReportMessage}
             networkMode={networkMode}
             onFlushQueue={handleFlushQueue}
+            isStreaming={isStreaming}
+            streamingMessageText={streamingMessageText}
+            onCancelGeneration={handleCancelGeneration}
+            onRenameChat={handleRenameChat}
+            onDeleteChat={handleDeleteChat}
+            aiStatus={aiStatus}
+            chatError={chatError}
+            onClearChatError={() => setChatError(null)}
           />
         )}
 
@@ -983,7 +1219,7 @@ export default function App() {
         )}
       </div>
 
-      {/* MODAL 1: Voice/Video Call View Screen */}
+      {/* Voice/Video Call View Screen */}
       {activeCallRecord && (
         <CallScreen
           callId={activeCallRecord.callId}
@@ -994,7 +1230,7 @@ export default function App() {
         />
       )}
 
-      {/* MODAL 2: Fullscreen Stories Status Viewer */}
+      {/* Fullscreen Stories Status Viewer */}
       {isStoryViewerOpen && (
         <StatusViewer
           stories={stories}
@@ -1005,7 +1241,6 @@ export default function App() {
           onStoryReacted={handleStoryReaction}
         />
       )}
-
     </div>
   );
 }
