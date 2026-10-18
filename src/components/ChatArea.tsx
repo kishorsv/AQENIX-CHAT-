@@ -1,9 +1,11 @@
 import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap, Play, Pause, Volume2, VolumeX, Square, Disc, Upload, Sliders, Pipette, Grid, Wallpaper, Link, RefreshCw, Clipboard, AlertCircle } from "lucide-react";
+import { Phone, Video, Search, Sparkles, Send, Paperclip, Smile, Image, MapPin, FileText, Star, Pin, CornerDownLeft, MoreVertical, Trash2, Edit3, Mic, X, Check, CheckCheck, Clock, ShieldAlert, Palette, Download, Eye, EyeOff, Shield, Plus, BarChart2, CheckCircle2, Wifi, WifiOff, RotateCw, Loader2, Zap, Play, Pause, Volume2, VolumeX, Square, Disc, Upload, Sliders, Pipette, Grid, Wallpaper, Link, RefreshCw, Clipboard, AlertCircle, Sun, Moon, Menu, ArrowUp, Bot, User as UserIcon } from "lucide-react";
 import { Chat, Message, User } from "../types";
 import { EmojiPickerPopover } from "./EmojiPickerPopover";
 import QuickReplyMenu from "./QuickReplyMenu";
+import MarkdownMessage from "./MarkdownMessage";
+import WelcomeScreen from "./WelcomeScreen";
 
 export interface BackgroundPattern {
   id: string;
@@ -912,6 +914,9 @@ interface ChatAreaProps {
   aiStatus?: any;
   chatError?: string | null;
   onClearChatError?: () => void;
+  onToggleMobileSidebar?: () => void;
+  currentTheme?: "light" | "dark" | "system";
+  onToggleTheme?: () => void;
 }
 
 export default function ChatArea({
@@ -933,6 +938,9 @@ export default function ChatArea({
   aiStatus,
   chatError,
   onClearChatError,
+  onToggleMobileSidebar,
+  currentTheme = "dark",
+  onToggleTheme,
 }: ChatAreaProps) {
   const [inputText, setInputText] = useState(() => {
     return chat?.id ? localStorage.getItem(`aether_chat_draft_${chat.id}`) || "" : "";
@@ -1497,14 +1505,32 @@ export default function ChatArea({
     <div id="chat-area-container" className="flex-1 flex flex-col h-full bg-slate-50 relative">
       
       {/* Top chat area header */}
-      <div className="flex items-center justify-between px-6 py-3.5 bg-white border-b border-slate-200 z-10 shadow-sm">
+      <div className="flex items-center justify-between px-4 sm:px-6 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 z-10 shadow-xs transition-colors">
         <div className="flex items-center gap-3">
-          <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-xs shadow-sm ${chat.avatarColor || getSenderColor(getOtherParticipantId())}`}>
-            {chat.name.slice(0, 2).toUpperCase()}
+          {onToggleMobileSidebar && (
+            <button
+              id="mobile-sidebar-toggle-btn"
+              onClick={onToggleMobileSidebar}
+              className="md:hidden p-2 -ml-1 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition cursor-pointer"
+              title="Toggle Navigation Menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-xs font-bold text-xs shrink-0">
+            {chat.type === "ai_chat" ? (
+              <Sparkles className="w-4.5 h-4.5" />
+            ) : (
+              chat.name.slice(0, 2).toUpperCase()
+            )}
           </div>
+
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="font-bold text-sm text-slate-900 leading-tight truncate">{chat.name}</h3>
+              <h3 className="font-bold text-sm text-slate-900 dark:text-white leading-tight truncate">
+                {chat.name}
+              </h3>
               {onRenameChat && (
                 <button
                   id="header-rename-chat-btn"
@@ -1514,7 +1540,7 @@ export default function ChatArea({
                       onRenameChat(chat.id, newTitle.trim());
                     }
                   }}
-                  className="p-1 hover:bg-slate-100 rounded text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                  className="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition cursor-pointer"
                   title="Rename conversation"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
@@ -1528,35 +1554,46 @@ export default function ChatArea({
                       onDeleteChat(chat.id);
                     }
                   }}
-                  className="p-1 hover:bg-rose-50 rounded text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                  className="p-1 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer"
                   title="Delete conversation"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-            {chat.type === "ai_chat" || chat.participants.includes("user-gemini") || chat.id === "chat-gemini" || chat.id === "chat-ai-primary" ? (
-              <span className="text-[10px] text-purple-600 font-semibold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
-                <span>
-                  {aiStatus?.activeModel || "gemini-2.5-flash"} • Real AI Model Connected
-                </span>
+
+            <div className="flex items-center gap-2 mt-0.5">
+              <span className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="truncate">{aiStatus?.activeModel || "gemini-3.8-flash"}</span>
               </span>
-            ) : chat.typingUsers.length > 0 ? (
-              <span className="text-[10px] text-emerald-500 font-bold animate-pulse block">typing...</span>
-            ) : (
-              <span className="text-[10px] text-slate-400 font-semibold block">Encrypted Channel active • Persistent DB</span>
-            )}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
+          {/* Theme Toggle Button */}
+          {onToggleTheme && (
+            <button
+              id="theme-toggle-btn"
+              onClick={onToggleTheme}
+              className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+              title={`Switch to ${currentTheme === "dark" ? "Light" : "Dark"} Mode`}
+            >
+              {currentTheme === "dark" ? (
+                <Sun className="w-4.5 h-4.5 text-amber-400" />
+              ) : (
+                <Moon className="w-4.5 h-4.5 text-slate-700" />
+              )}
+            </button>
+          )}
+
           {chat.type === "one-to-one" && (
             <>
               <button
                 id="voice-call-trigger-btn"
                 onClick={() => onOpenCallScreen(getOtherParticipantId(), "voice")}
-                className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition"
+                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition"
                 title="Voice Call"
               >
                 <Phone className="w-4.5 h-4.5" />
@@ -1564,7 +1601,7 @@ export default function ChatArea({
               <button
                 id="video-call-trigger-btn"
                 onClick={() => onOpenCallScreen(getOtherParticipantId(), "video")}
-                className="p-2 hover:bg-slate-100 rounded-lg text-slate-600 transition"
+                className="p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition"
                 title="Video Call"
               >
                 <Video className="w-4.5 h-4.5" />
@@ -1573,24 +1610,16 @@ export default function ChatArea({
           )}
 
           <button
-            id="chat-bg-pattern-toggle"
-            onClick={() => {
-              setShowBgSelector(!showBgSelector);
-              if (chatSearchOpen) setChatSearchOpen(false);
-            }}
-            className={`p-2 rounded-lg transition ${showBgSelector ? "bg-slate-100 text-slate-900 ring-2 ring-indigo-500/30" : "text-slate-500 hover:bg-slate-100"}`}
-            title="Chat Background Pattern"
-          >
-            <Palette className="w-4.5 h-4.5" />
-          </button>
-
-          <button
             id="chat-search-toggle"
             onClick={() => {
               setChatSearchOpen(!chatSearchOpen);
               if (showBgSelector) setShowBgSelector(false);
             }}
-            className={`p-2 rounded-lg transition ${chatSearchOpen ? "bg-slate-100 text-slate-900 animate-pulse" : "text-slate-500 hover:bg-slate-100"}`}
+            className={`p-2 rounded-lg transition ${
+              chatSearchOpen
+                ? "bg-slate-100 dark:bg-slate-800 text-indigo-600 dark:text-indigo-400"
+                : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
             title="Search Messages"
           >
             <Search className="w-4.5 h-4.5" />
@@ -1599,10 +1628,11 @@ export default function ChatArea({
           <button
             id="ai-assistant-panel-toggle"
             onClick={onToggleAIAssistant}
-            className="p-2 hover:bg-slate-100 rounded-lg text-slate-700 hover:text-slate-900 transition flex items-center gap-1 text-xs font-bold"
-            title="Toggle Gemini Assistant"
+            className="hidden sm:flex items-center gap-1 p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition text-xs font-semibold"
+            title="Toggle AI Companion Panel"
           >
-            <Sparkles className="w-4.5 h-4.5 text-indigo-500" /> AI Assistant
+            <Sparkles className="w-4 h-4 text-indigo-500" />
+            <span>Assistant</span>
           </button>
 
           {/* Settings / Options Menu Dropdown */}
@@ -1616,10 +1646,10 @@ export default function ChatArea({
               }}
               className={`p-2 rounded-lg transition ${
                 showSettingsMenu
-                  ? "bg-slate-100 text-slate-900 ring-2 ring-indigo-500/30"
-                  : "text-slate-500 hover:bg-slate-100"
+                  ? "bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               }`}
-              title="Chat Settings & Options"
+              title="Chat Options"
             >
               <MoreVertical className="w-4.5 h-4.5" />
             </button>
@@ -1792,16 +1822,24 @@ export default function ChatArea({
 
         <AnimatePresence initial={false}>
           {renderedMessages.length === 0 ? (
-            <motion.div
-              key="empty-state"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="text-center py-24 text-slate-400 italic text-xs w-full"
-            >
-              {chatSearchQuery ? "No matching messages found." : "Handshake established. Begin safe chatting logs."}
-            </motion.div>
+            chatSearchQuery ? (
+              <motion.div
+                key="empty-search"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="text-center py-24 text-slate-400 italic text-xs w-full"
+              >
+                No matching messages found for &ldquo;{chatSearchQuery}&rdquo;.
+              </motion.div>
+            ) : (
+              <WelcomeScreen
+                key="welcome-screen"
+                onSelectPrompt={(promptText) => onSendMessage(promptText, "text")}
+                activeModel={aiStatus?.activeModel}
+              />
+            )
           ) : (
             renderedMessages.map((msg) => {
               const isMe = msg.senderId === "user-me";
@@ -1835,15 +1873,24 @@ export default function ChatArea({
                   onMouseEnter={() => setHoveredMessageId(msg.id)}
                   onMouseLeave={() => setHoveredMessageId(null)}
                 >
+                {/* Assistant Name & Avatar Header */}
+                {!isMe && (
+                  <div className="flex items-center gap-1.5 mb-1.5 px-0.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    <div className="w-5 h-5 rounded-md bg-gradient-to-tr from-indigo-600 to-violet-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                      <Sparkles className="w-3 h-3" />
+                    </div>
+                    <span className="truncate">{senderName}</span>
+                    <span className="text-[10px] font-normal text-slate-400 font-mono">
+                      {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </span>
+                  </div>
+                )}
+
                 {/* Bubble card */}
-                <div className={`max-w-md rounded-2xl p-3.5 shadow-sm relative ${
+                <div className={`max-w-[88%] sm:max-w-2xl rounded-2xl p-4 shadow-xs relative transition-all ${
                   isMe
-                    ? activePattern.isDark
-                      ? "bg-indigo-600 text-white rounded-tr-none border border-indigo-500/50 shadow-md"
-                      : "bg-slate-900 text-white rounded-tr-none"
-                    : activePattern.isDark
-                      ? "bg-slate-900/95 text-slate-100 rounded-tl-none border border-slate-700/80 shadow-md"
-                      : "bg-white text-slate-800 rounded-tl-none border border-slate-200/80"
+                    ? "bg-indigo-600 text-white rounded-tr-xs border border-indigo-500/50 shadow-sm"
+                    : "bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-tl-xs border border-slate-200/90 dark:border-slate-800 shadow-2xs"
                 }`}>
                   
                   {/* Queued / Offline status banner inside message bubble */}
@@ -1875,14 +1922,14 @@ export default function ChatArea({
 
                   {/* Pinned label header */}
                   {msg.pinned && (
-                    <div className={`flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider mb-1 ${isMe ? "text-slate-300" : "text-slate-900"}`}>
+                    <div className={`flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider mb-1 ${isMe ? "text-slate-300" : "text-slate-900 dark:text-slate-100"}`}>
                       <Pin className="w-3 h-3 fill-slate-400" /> Pinned Message
                     </div>
                   )}
 
                   {/* Group Participant Name eyebrow */}
                   {!isMe && chat.type === "group" && (
-                    <span className="text-[10px] font-bold text-slate-900 block mb-1">
+                    <span className="text-[10px] font-bold text-slate-900 dark:text-slate-100 block mb-1">
                       {senderName}
                     </span>
                   )}
@@ -1890,7 +1937,7 @@ export default function ChatArea({
                   {/* Nested Message Reply reference */}
                   {repliesTo && (
                     <div className={`text-[10px] border-l-2 p-2 rounded mb-2 font-medium truncate ${
-                      isMe ? "bg-slate-800/80 border-slate-400 text-slate-200" : "bg-slate-50 border-slate-900 text-slate-600"
+                      isMe ? "bg-slate-800/80 border-slate-400 text-slate-200" : "bg-slate-50 dark:bg-slate-800 border-indigo-500 text-slate-600 dark:text-slate-300"
                     }`}>
                       <span className="font-bold block text-[9px] uppercase tracking-wider">
                         Replying to {getSenderName(repliesTo.senderId)}
@@ -1900,12 +1947,14 @@ export default function ChatArea({
                   )}
 
                   {/* Text or Rich message content */}
-                  <div className="text-xs leading-relaxed font-medium whitespace-pre-line break-words">
+                  <div className="text-xs sm:text-sm leading-relaxed font-normal break-words">
                     {msg.type === "text" && (
                       msg.text.startsWith("📊 POLL:") ? (
                         <PollCard msg={msg} isMe={isMe} />
-                      ) : (
+                      ) : chatSearchQuery ? (
                         renderHighlightedText(msg.text, chatSearchQuery, isMe)
+                      ) : (
+                        <MarkdownMessage content={msg.text} isUser={isMe} />
                       )
                     )}
                     
@@ -2368,11 +2417,11 @@ export default function ChatArea({
       </div>
 
       {/* Composition Footer Area */}
-      <div className="bg-white border-t border-slate-200 px-6 py-4.5 z-10 flex flex-col gap-3">
+      <div className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3.5 z-10 flex flex-col gap-2.5 transition-colors">
         
         {/* AI-Powered Smart Replies Suggestions Row */}
         {lastReceivedMsg && dynamicSmartReplies.length > 0 && !editingMessage && (
-          <div id="smart-replies-container" className="flex flex-col gap-1.5 animate-fade-in bg-slate-50/80 p-2 rounded-2xl border border-slate-200/80 shadow-2xs">
+          <div id="smart-replies-container" className="flex flex-col gap-1.5 animate-fade-in bg-slate-50/80 dark:bg-slate-850 p-2 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs">
             <div className="flex items-center justify-between px-1.5">
               <div className="flex items-center gap-2">
                 <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-100 shadow-2xs">
@@ -2708,23 +2757,30 @@ export default function ChatArea({
               </div>
 
               {/* Main Text Area input */}
-              <input
+              <textarea
                 id="message-composer-input"
-                type="text"
-                placeholder={editingMessage ? "Apply your edits..." : "Type secure messages here..."}
+                rows={1}
+                placeholder={editingMessage ? "Apply your edits..." : "Message AYQENIX…"}
                 value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleSend();
+                onChange={(e) => {
+                  setInputText(e.target.value);
+                  e.target.style.height = "auto";
+                  e.target.style.height = `${Math.min(e.target.scrollHeight, 140)}px`;
                 }}
-                className="flex-1 bg-slate-50 text-xs border border-slate-200 rounded-xl px-4 py-3 focus:outline-none focus:border-slate-400 transition shadow-inner font-medium"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+                className="flex-1 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 text-xs sm:text-sm border border-slate-200 dark:border-slate-700/80 rounded-xl px-4 py-2.5 sm:py-3 focus:outline-none focus:border-indigo-500 dark:focus:border-indigo-400 transition shadow-inner font-medium resize-none max-h-36 scrollbar-thin"
               />
 
               {/* Voice Note Trigger button */}
               <button
                 id="voice-recording-btn"
                 onClick={startVoiceRecording}
-                className="p-2.5 rounded-lg text-slate-400 hover:bg-slate-100 transition"
+                className="p-2.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                 title="Record Audio Note"
               >
                 <Mic className="w-5 h-5" />
@@ -2735,26 +2791,32 @@ export default function ChatArea({
                 <button
                   id="message-stop-btn"
                   onClick={onCancelGeneration}
-                  className="p-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm transition cursor-pointer"
+                  className="px-3.5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow-sm transition flex items-center gap-1.5 text-xs font-bold cursor-pointer shrink-0"
                   title="Stop generating"
                 >
-                  <Square className="w-4.5 h-4.5 fill-current" />
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span className="hidden sm:inline">Stop</span>
                 </button>
               ) : (
                 <button
                   id="message-submit-btn"
                   onClick={handleSend}
                   disabled={!inputText.trim()}
-                  className="p-3 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl shadow-sm transition cursor-pointer"
+                  className="p-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:hover:bg-indigo-600 text-white rounded-xl shadow-sm transition cursor-pointer shrink-0 active:scale-95"
                   title="Send message (Enter)"
                 >
-                  <Send className="w-4.5 h-4.5" />
+                  <ArrowUp className="w-4.5 h-4.5" />
                 </button>
               )}
             </>
           )}
 
         </div>
+
+        {/* AI Disclaimer note */}
+        <p className="text-[11px] text-center text-slate-600 dark:text-slate-400 font-medium">
+          AI can make mistakes. Verify important information.
+        </p>
       </div>
 
       {/* Poll Creation Overlay Modal */}

@@ -1,146 +1,222 @@
 @import "tailwindcss";
 
-@theme {
-  --color-primary-green: #25D366;
-  --color-dark-green: #128C7E;
-  --color-header-dark: #202C33;
-  --color-background-gray: #111B21;
-  --color-card-bg: #202C33;
-  --color-bubble-user: #005C4B;
-  --color-bubble-other: #202C33;
-  --color-text-primary: #E9EDEF;
-  --color-text-secondary: #8696A0;
-  --color-border-gray: #22303c;
-  --color-error-red: #EF4444;
-  --color-warning-amber: #F59E0B;
-  --color-success-green: #00a884;
-  --color-info-blue: #3B82F6;
+@layer base {
+  :root {
+    --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Light Theme Palette */
+    --color-canvas: #f8fafc;
+    --color-surface: #ffffff;
+    --color-surface-subtle: #f1f5f9;
+    --color-surface-hover: #f1f5f9;
+    --color-border: #e2e8f0;
+    --color-border-subtle: #edf2f7;
+    --color-border-hover: #cbd5e1;
+    --color-text-primary: #0f172a;
+    --color-text-secondary: #475569;
+    --color-text-muted: #94a3b8;
+    
+    /* Brand Accent: Electric Indigo / Violet */
+    --color-brand-primary: #6366f1;
+    --color-brand-hover: #4f46e5;
+    --color-brand-active: #4338ca;
+    --color-brand-surface: #eef2ff;
+    --color-brand-border: #c7d2fe;
+    
+    /* Highlight Accent: Restrained Cyan */
+    --color-accent-cyan: #06b6d4;
+    --color-accent-cyan-surface: #ecfeff;
+    
+    /* Semantic Status */
+    --color-success: #10b981;
+    --color-warning: #f59e0b;
+    --color-danger: #ef4444;
+
+    /* Message Bubbles */
+    --bubble-user-bg: #4f46e5;
+    --bubble-user-text: #ffffff;
+    --bubble-assistant-bg: #f8fafc;
+    --bubble-assistant-text: #0f172a;
+    --bubble-assistant-border: #e2e8f0;
+  }
+
+  html.dark {
+    /* Dark Theme Palette (Deep Midnight Navy) */
+    --color-canvas: #0b0f19;
+    --color-surface: #0f172a;
+    --color-surface-subtle: #1e293b;
+    --color-surface-hover: #1e293b;
+    --color-border: rgba(255, 255, 255, 0.08);
+    --color-border-subtle: rgba(255, 255, 255, 0.04);
+    --color-border-hover: rgba(255, 255, 255, 0.16);
+    --color-text-primary: #f8fafc;
+    --color-text-secondary: #94a3b8;
+    --color-text-muted: #64748b;
+
+    /* Brand Accent */
+    --color-brand-primary: #6366f1;
+    --color-brand-hover: #818cf8;
+    --color-brand-active: #a5b4fc;
+    --color-brand-surface: rgba(99, 102, 241, 0.12);
+    --color-brand-border: rgba(99, 102, 241, 0.3);
+
+    /* Highlight Accent */
+    --color-accent-cyan: #06b6d4;
+    --color-accent-cyan-surface: rgba(6, 182, 212, 0.1);
+
+    /* Semantic Status */
+    --color-success: #10b981;
+    --color-warning: #f59e0b;
+    --color-danger: #f87171;
+
+    /* Message Bubbles */
+    --bubble-user-bg: #312e81;
+    --bubble-user-text: #ffffff;
+    --bubble-assistant-bg: #111827;
+    --bubble-assistant-text: #f8fafc;
+    --bubble-assistant-border: rgba(255, 255, 255, 0.08);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
 }
 
-/* ==========================================
-   WHATSAPP DARK MODE CORE GLOBAL OVERRIDES
-   ========================================== */
-
-body, html {
-  background-color: #111B21 !important;
-  color: #E9EDEF !important;
-}
-
-/* Layout backgrounds */
-#app-viewport-wrapper,
-#chat-area-empty,
-.bg-slate-50,
-.bg-neutral-100 {
-  background-color: #111B21 !important;
-}
-
-/* Card, Header, & Other Chat Bubble backgrounds */
-#sidebar-container,
-#sidebar-container > div,
-.bg-white,
-.bg-slate-100,
-.bg-neutral-50 {
-  background-color: #202C33 !important;
-}
-
-/* Direct Chat Bubble Mine Overrides */
-.bg-slate-900 {
-  background-color: #005C4B !important;
-}
-.hover\:bg-slate-800:hover {
-  background-color: #017560 !important;
-}
-
-/* Text primary definitions */
-.text-slate-900,
-.text-slate-800,
-.text-slate-750,
-.text-neutral-900,
-.text-slate-950 {
-  color: #E9EDEF !important;
-}
-
-/* Text secondary definitions */
-.text-slate-500,
-.text-slate-400,
-.text-neutral-500,
-.text-slate-600 {
-  color: #8696A0 !important;
-}
-
-/* Text white remains legible */
-.text-white {
-  color: #FFFFFF !important;
-}
-
-/* Border line definitions */
-.border-slate-200,
-.border-neutral-200,
-.border-slate-100,
-.border-slate-200\/80,
-.border-r {
-  border-color: #22303c !important;
-}
-
-/* Form Input & Selector Override */
-input, select, textarea {
-  background-color: #111B21 !important;
-  color: #E9EDEF !important;
-  border-color: #22303c !important;
-}
-input::placeholder, textarea::placeholder {
-  color: #8696A0 !important;
-}
-
-/* List Hover styling overrides */
-.hover\:bg-white\/55:hover,
-.hover\:bg-slate-100:hover,
-.hover\:bg-slate-200:hover,
-.hover\:bg-neutral-100:hover,
-.hover\:bg-slate-50\/50:hover {
-  background-color: #2a3942 !important;
-}
-
-/* Accent element overrides (WhatsApp green highlights) */
-.border-slate-900 {
-  border-color: #00a884 !important;
-}
-
-.text-emerald-500,
-.text-emerald-600 {
-  color: #00a884 !important;
-}
-
-.bg-emerald-50,
-.bg-emerald-100 {
-  background-color: #005C4B !important;
-  color: #E9EDEF !important;
-}
-
-.bg-emerald-600 {
-  background-color: #00a884 !important;
-}
-.hover\:bg-emerald-700:hover {
-  background-color: #008f72 !important;
-}
-
-/* Custom Scrollbar Styles for premium desktop experience */
+/* Custom Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #111B21;
-}
-::-webkit-scrollbar-thumb {
-  background: #374248;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #4f5d64;
+  width: 5px;
+  height: 5px;
 }
 
-/* SVG charts/lines in Admin telemetry */
-svg line {
-  stroke: #22303c !important;
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.45);
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulseSubtle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-pulse-subtle {
+  animation: pulseSubtle 2s ease-in-out infinite;
+}
+
+/* Markdown prose & syntax highlighting support */
+.markdown-body {
+  line-height: 1.65;
+  color: inherit;
+}
+
+.markdown-body p {
+  margin-bottom: 0.85em;
+}
+
+.markdown-body p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4 {
+  font-weight: 700;
+  line-height: 1.3;
+  margin-top: 1.25em;
+  margin-bottom: 0.5em;
+}
+
+.markdown-body h1 { font-size: 1.35em; }
+.markdown-body h2 { font-size: 1.2em; }
+.markdown-body h3 { font-size: 1.1em; }
+.markdown-body h4 { font-size: 1em; }
+
+.markdown-body ul,
+.markdown-body ol {
+  margin-top: 0.4em;
+  margin-bottom: 0.8em;
+  padding-left: 1.4em;
+}
+
+.markdown-body ul { list-style-type: disc; }
+.markdown-body ol { list-style-type: decimal; }
+
+.markdown-body li {
+  margin-bottom: 0.3em;
+}
+
+.markdown-body blockquote {
+  border-left: 3px solid var(--color-brand-primary);
+  padding-left: 0.85em;
+  margin: 0.75em 0;
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+.markdown-body code:not(pre code) {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 0.15em 0.35em;
+  border-radius: 0.35em;
+  background: rgba(148, 163, 184, 0.15);
+  color: inherit;
+  font-weight: 500;
+}
+
+html.dark .markdown-body code:not(pre code) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #a5b4fc;
+}
+
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1em 0;
+  font-size: 0.9em;
+}
+
+.markdown-body th,
+.markdown-body td {
+  border: 1px solid var(--color-border);
+  padding: 0.5em 0.75em;
+  text-align: left;
+}
+
+.markdown-body th {
+  background: var(--color-surface-subtle);
+  font-weight: 600;
 }
