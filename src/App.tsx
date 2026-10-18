@@ -1127,7 +1127,7 @@ export default function App() {
 
   // Render main application workspace
   return (
-    <div id="app-viewport-wrapper" className="h-screen w-screen flex overflow-hidden bg-neutral-100">
+    <div id="app-viewport-wrapper" className="h-screen w-screen flex overflow-hidden bg-[#080B16] text-[#F4F3FA]">
       <div className="flex-1 flex items-stretch overflow-hidden">
         {/* Sidebar Left Component */}
         {!isAdminOpen && !isDesignSystemOpen && (

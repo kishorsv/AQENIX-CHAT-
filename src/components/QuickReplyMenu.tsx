@@ -241,23 +241,23 @@ export default function QuickReplyMenu({
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 12 }}
         transition={{ duration: 0.18, ease: "easeOut" }}
-        className="absolute bottom-14 left-0 sm:left-4 z-40 w-[95vw] sm:w-[480px] max-w-[500px] max-h-[520px] bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl shadow-2xl backdrop-blur-md flex flex-col overflow-hidden animate-slide-up"
+        className="absolute bottom-14 left-0 sm:left-4 z-40 w-[95vw] sm:w-[480px] max-w-[500px] max-h-[520px] bg-[#0D1426] border border-[#293047] text-[#F4F3FA] rounded-2xl shadow-2xl backdrop-blur-md flex flex-col overflow-hidden animate-slide-up"
       >
         {/* Menu Header */}
-        <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 dark:from-slate-950 dark:via-slate-900 dark:to-indigo-950 text-white border-b border-slate-700 dark:border-slate-800">
+        <div className="flex items-center justify-between px-4 py-3 bg-[#0C1020] text-[#F4F3FA] border-b border-[#293047]">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-indigo-500 flex items-center justify-center text-slate-950 shadow-sm">
-              <Zap className="w-4 h-4 fill-slate-950" />
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-[#7629E8] to-[#9B5CFF] flex items-center justify-center text-white shadow-sm">
+              <Zap className="w-4 h-4 fill-white text-white" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-xs tracking-tight">Quick Reply Menu</h3>
-                <span className="flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <h3 className="font-bold text-xs tracking-tight text-[#F4F3FA]">Quick Reply Menu</h3>
+                <span className="flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.2 rounded-full bg-[#7629E8]/20 text-[#9B5CFF] border border-[#7629E8]/40">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#9B5CFF] animate-pulse" />
                   {source === "ai" ? "Gemini AI" : "Context Engine"}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-300 font-medium">
+              <p className="text-[10px] text-[#A4A8BB] font-medium">
                 AI-generated suggestions based on the last message
               </p>
             </div>
@@ -269,15 +269,15 @@ export default function QuickReplyMenu({
               onClick={fetchReplies}
               disabled={isLoading}
               title="Regenerate suggestions with AI"
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700/60 rounded-lg transition disabled:opacity-50 cursor-pointer"
+              className="p-1.5 text-[#A4A8BB] hover:text-[#F4F3FA] hover:bg-[#171B2B] rounded-lg transition disabled:opacity-50 cursor-pointer"
             >
-              <RotateCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-amber-400" : ""}`} />
+              <RotateCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#9B5CFF]" : ""}`} />
             </button>
             <button
               id="close-quick-reply-menu-btn"
               onClick={onClose}
               title="Close Quick Reply Menu"
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-700/60 rounded-lg transition cursor-pointer"
+              className="p-1.5 text-[#A4A8BB] hover:text-[#F4F3FA] hover:bg-[#171B2B] rounded-lg transition cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -285,8 +285,8 @@ export default function QuickReplyMenu({
         </div>
 
         {/* Context Banner: The Last Message in Thread */}
-        <div id="quick-reply-context-banner" className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 px-4 py-2.5 flex items-start gap-2.5">
-          <div className="mt-0.5 text-indigo-600 dark:text-indigo-400 shrink-0">
+        <div id="quick-reply-context-banner" className="bg-[#171B2B] border-b border-[#293047] px-4 py-2.5 flex items-start gap-2.5">
+          <div className="mt-0.5 text-[#9B5CFF] shrink-0">
             {lastMessage?.type === "image" ? (
               <ImageIcon className="w-3.5 h-3.5" />
             ) : lastMessage?.type === "audio" ? (
@@ -325,7 +325,7 @@ export default function QuickReplyMenu({
         </div>
 
         {/* Category Tone Filter Tabs */}
-        <div className="flex items-center gap-1 px-3 py-2 border-b border-slate-200/70 dark:border-slate-800 overflow-x-auto scrollbar-none bg-white dark:bg-slate-900">
+        <div className="flex items-center gap-1 px-3 py-2 border-b border-[#293047] overflow-x-auto scrollbar-none bg-[#0C1020]">
           {CATEGORY_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -336,15 +336,15 @@ export default function QuickReplyMenu({
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-all duration-150 cursor-pointer ${
                   isActive
-                    ? "bg-indigo-600 text-white shadow-2xs"
-                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100"
+                    ? "bg-[#7629E8] text-white shadow-xs"
+                    : "text-[#A4A8BB] hover:bg-[#171B2B] hover:text-[#F4F3FA]"
                 }`}
               >
                 <Icon className="w-3 h-3" />
                 <span>{tab.label}</span>
                 {tab.id === "templates" && (
                   <span className={`text-[9px] px-1 rounded-full font-mono font-bold ${
-                    isActive ? "bg-white/20 text-white" : "bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+                    isActive ? "bg-white/20 text-white" : "bg-[#171B2B] text-[#A4A8BB]"
                   }`}>
                     {customTemplates.length}
                   </span>
@@ -461,7 +461,7 @@ export default function QuickReplyMenu({
                 <div
                   key={reply.id || idx}
                   id={`quick-reply-item-${idx}`}
-                  className="group relative flex items-center justify-between p-2.5 bg-white dark:bg-slate-850 hover:bg-indigo-50/50 dark:hover:bg-slate-800 border border-slate-200/90 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 rounded-xl transition-all duration-150 shadow-2xs gap-2"
+                  className="group relative flex items-center justify-between p-2.5 bg-[#171B2B] hover:bg-[#1e2438] border border-[#293047] hover:border-[#9B5CFF]/50 rounded-xl transition-all duration-150 shadow-xs gap-2"
                 >
                   <div
                     onClick={() => {
@@ -471,14 +471,14 @@ export default function QuickReplyMenu({
                     className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer"
                     title="Tap to send instantly"
                   >
-                    <span className="text-base shrink-0 p-1 bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-100 dark:border-slate-700/60 group-hover:scale-110 transition-transform">
+                    <span className="text-base shrink-0 p-1 bg-[#0D1426] rounded-lg border border-[#293047] group-hover:scale-110 transition-transform">
                       {reply.emoji || "💬"}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-indigo-950 dark:group-hover:text-white truncate">
+                      <p className="text-xs font-semibold text-[#F4F3FA] group-hover:text-white truncate">
                         {reply.text}
                       </p>
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-[#A4A8BB]">
                         {reply.category}
                       </span>
                     </div>
@@ -490,11 +490,11 @@ export default function QuickReplyMenu({
                     <button
                       id={`copy-quick-reply-${idx}`}
                       onClick={(e) => handleCopy(e, reply.text, reply.id)}
-                      className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 rounded-lg transition cursor-pointer"
+                      className="p-1.5 text-[#A4A8BB] hover:text-[#F4F3FA] hover:bg-[#0D1426] rounded-lg transition cursor-pointer"
                       title={isCopied ? "Copied!" : "Copy to clipboard"}
                     >
                       {isCopied ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
                       ) : (
                         <Copy className="w-3.5 h-3.5" />
                       )}
@@ -507,7 +507,7 @@ export default function QuickReplyMenu({
                         onInsertReply(reply.text);
                         onClose();
                       }}
-                      className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition cursor-pointer"
+                      className="p-1.5 text-[#A4A8BB] hover:text-[#9B5CFF] hover:bg-[#0D1426] rounded-lg transition cursor-pointer"
                       title="Insert into composer to edit before sending"
                     >
                       <CornerDownLeft className="w-3.5 h-3.5" />
@@ -520,7 +520,7 @@ export default function QuickReplyMenu({
                         onSendReply(reply.text);
                         onClose();
                       }}
-                      className="px-2.5 py-1.5 bg-slate-900 dark:bg-indigo-600 hover:bg-indigo-600 dark:hover:bg-indigo-500 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-2xs active:scale-95 cursor-pointer"
+                      className="px-2.5 py-1.5 bg-gradient-to-r from-[#7629E8] to-[#9B5CFF] hover:from-[#6722cd] hover:to-[#8a4de6] text-white rounded-lg text-xs font-bold flex items-center gap-1 transition shadow-xs active:scale-95 cursor-pointer"
                       title="Send immediately"
                     >
                       <Send className="w-3 h-3" />
@@ -534,12 +534,12 @@ export default function QuickReplyMenu({
         </div>
 
         {/* Footer Hint */}
-        <div className="px-4 py-2 bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 text-[10px] text-slate-500 dark:text-slate-400 font-medium flex items-center justify-between">
+        <div className="px-4 py-2 bg-[#0C1020] border-t border-[#293047] text-[10px] text-[#A4A8BB] font-medium flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            <span className="font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">PRO-TIP:</span>
+            <span className="font-bold text-[#9B5CFF] uppercase tracking-wider">PRO-TIP:</span>
             <span>Tap Send for instant reply, or click ↲ to edit in composer.</span>
           </div>
-          <span className="font-mono text-[9px] text-slate-400 dark:text-slate-500">Esc to close</span>
+          <span className="font-mono text-[9px] text-[#A4A8BB]">Esc to close</span>
         </div>
       </motion.div>
     </AnimatePresence>

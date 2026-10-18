@@ -222,6 +222,8 @@ export default function Sidebar({
   const [newGroupMode, setNewGroupMode] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [selectedGroupParticipants, setSelectedGroupParticipants] = useState<string[]>([]);
+  const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showAllConversations, setShowAllConversations] = useState(false);
 
   // Offline Pending Queue overlay state
   const [showPendingQueueOverlay, setShowPendingQueueOverlay] = useState(false);
@@ -400,253 +402,165 @@ export default function Sidebar({
   };
 
   return (
-    <div id="sidebar-container" className={`relative w-full md:w-96 flex flex-col h-full bg-slate-50 border-r border-slate-200/80 ${highContrast ? "contrast-125" : ""}`}>
+    <div id="sidebar-container" className={`relative w-full md:w-80 lg:w-84 flex flex-col h-full bg-[#0C1020] border-r border-[#293047] text-[#F4F3FA] ${highContrast ? "contrast-125" : ""}`}>
       
-      {/* Top Banner with User Profile & Dashboard shortcut */}
-      <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-white">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center text-white font-bold text-sm shadow-sm ring-2 ring-slate-100">
-            {me?.name.slice(0, 2).toUpperCase() || "ME"}
+      {/* Top Section: Brand Header */}
+      <div className="p-3.5 sm:p-4 border-b border-[#293047] flex items-center justify-between bg-[#0C1020] shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#7629E8] via-[#8B3DFF] to-[#9B5CFF] flex items-center justify-center text-white shadow-lg shadow-[#7629E8]/30">
+            <Sparkles className="w-4.5 h-4.5 text-white" />
           </div>
           <div>
-            <h1 className="text-sm font-bold text-slate-900 leading-snug">{me?.name || "Active Line"}</h1>
-            <span className="text-[10px] text-emerald-500 font-semibold uppercase tracking-wider flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" /> Corporate Online
-            </span>
+            <div className="flex items-center gap-1.5">
+              <h1 className="text-sm font-extrabold tracking-wide text-[#F4F3FA]">AYQENIX</h1>
+              <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#7629E8]/20 text-[#9B5CFF] border border-[#7629E8]/40">
+                AI
+              </span>
+            </div>
+            <p className="text-[10px] text-[#A4A8BB] leading-none mt-0.5">Global Workspace</p>
           </div>
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             id="open-design-system-btn"
             onClick={onOpenDesignSystem}
-            title="Interactive Design System"
-            className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 transition flex items-center gap-1 text-xs font-semibold"
+            title="Design System Playbook"
+            className="p-1.5 rounded-lg bg-[#171B2B] hover:bg-[#1e2438] text-[#A4A8BB] hover:text-[#F4F3FA] border border-[#293047] transition flex items-center gap-1 text-[11px] cursor-pointer"
           >
-            <Palette className="w-3.5 h-3.5" /> Figma Playbook
+            <Palette className="w-3.5 h-3.5 text-[#9B5CFF]" />
           </button>
           <button
             id="admin-dashboard-shortcut"
             onClick={onOpenAdmin}
             title="System Dashboard Monitor"
-            className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1 text-xs font-semibold"
+            className="p-1.5 rounded-lg bg-[#171B2B] hover:bg-[#1e2438] text-[#A4A8BB] hover:text-[#F4F3FA] border border-[#293047] transition flex items-center gap-1 text-[11px] cursor-pointer"
           >
-            <Activity className="w-3.5 h-3.5 text-slate-900" /> Control
+            <Activity className="w-3.5 h-3.5 text-sky-400" />
           </button>
         </div>
       </div>
 
-      {/* Global Internet Communication Banner */}
-      <div className="bg-slate-900 text-white px-3.5 py-2 flex items-center justify-between text-[11px] font-medium shadow-inner">
-        <div className="flex items-center gap-2 min-w-0">
-          <Globe className="w-3.5 h-3.5 text-emerald-400 shrink-0 animate-spin-slow" />
-          <span className="font-bold text-slate-100 truncate">AYQENIX Mesh</span>
-          <button
-            id="open-pending-queue-top-btn"
-            onClick={() => setShowPendingQueueOverlay(true)}
-            className={`text-[9px] font-extrabold px-2 py-0.5 rounded flex items-center gap-1 transition shadow-2xs cursor-pointer ${
-              pendingQueuedCount > 0 || networkMode === "offline"
-                ? "bg-amber-500 hover:bg-amber-400 text-slate-950 animate-pulse"
-                : "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
-            }`}
-            title="Open Offline Pending Queue Overlay"
-          >
-            <Clock className="w-2.5 h-2.5" />
-            <span>Pending Queue ({pendingQueuedCount})</span>
-          </button>
+      {/* Prominent Purple-Gradient New Chat Button & Search Bar */}
+      <div className="p-3 border-b border-[#293047] bg-[#0C1020] space-y-2.5 shrink-0">
+        <button
+          id="btn-sidebar-new-chat-main"
+          onClick={onCreateNewAIChat}
+          className="w-full py-2.5 px-4 bg-gradient-to-r from-[#7629E8] to-[#9B5CFF] hover:from-[#6722cd] hover:to-[#8a4de6] text-white rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 shadow-lg shadow-[#7629E8]/20 hover:shadow-[#7629E8]/35 active:scale-[0.98] cursor-pointer"
+          title="Start a new AI conversation"
+        >
+          <MessageSquare className="w-4 h-4 text-white" />
+          <span>New Chat</span>
+        </button>
+
+        {/* Search input */}
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-[#A4A8BB] absolute left-3 top-2.5" />
+          <input
+            id="chat-search-input"
+            type="text"
+            placeholder="Search conversations..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full bg-[#171B2B] text-[#F4F3FA] placeholder-[#A4A8BB] text-xs border border-[#293047] rounded-xl pl-8.5 pr-7 py-2 focus:outline-none focus:border-[#9B5CFF] transition font-medium"
+          />
+          {searchQuery && (
+            <button
+              id="clear-chat-search-btn"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-2 text-[#A4A8BB] hover:text-[#F4F3FA] p-0.5 rounded transition cursor-pointer"
+              title="Clear search"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 text-[10px]">
-          <button
-            id="network-mode-toggle-btn"
-            onClick={() => {
-              const nextMode = networkMode === "online" ? "poor" : networkMode === "poor" ? "offline" : "online";
-              onToggleNetworkMode?.(nextMode);
-            }}
-            className={`flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold transition border cursor-pointer ${
-              networkMode === "online"
-                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/30"
-                : networkMode === "poor"
-                ? "bg-amber-500/20 text-amber-300 border-amber-500/30 hover:bg-amber-500/30"
-                : "bg-rose-500/20 text-rose-300 border-rose-500/30 hover:bg-rose-500/30"
-            }`}
-            title="Click to simulate Poor or Offline Network conditions for testing message queueing"
-          >
-            {networkMode === "online" ? (
-              <>
-                <Wifi className="w-3 h-3 text-emerald-400" />
-                <span>Online</span>
-              </>
-            ) : networkMode === "poor" ? (
-              <>
-                <Clock className="w-3 h-3 text-amber-400 animate-pulse" />
-                <span>Poor (Queued)</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3 h-3 text-rose-400" />
-                <span>Offline</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-      <div className="grid grid-cols-4 border-b border-slate-200 text-slate-400 text-center text-xs font-semibold bg-white">
-        {[
-          { id: "chats", icon: MessageSquare, label: "Chats" },
-          { id: "status", icon: PlusCircle, label: "Statuses" },
-          { id: "calls", icon: Phone, label: "Calls" },
-          { id: "settings", icon: Settings, label: "Settings" },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            id={`sidebar-tab-${tab.id}`}
-            onClick={() => {
-              setActiveTab(tab.id as any);
-              setNewGroupMode(false);
-              setShowContactsDrawer(false);
-            }}
-            className={`py-3 flex flex-col items-center justify-center gap-1 border-b-2 transition ${
-              activeTab === tab.id
-                ? "border-slate-900 text-slate-900"
-                : "border-transparent hover:text-slate-700"
-            }`}
-          >
-            <tab.icon className="w-4.5 h-4.5" />
-            <span className="text-[10px] uppercase tracking-wider">{tab.label}</span>
-          </button>
-        ))}
       </div>
 
-      {/* Primary tab workspace */}
-      <div className="flex-1 overflow-y-auto min-h-0">
+      {/* Primary tab workspace (Scrollable) */}
+      <div className="flex-1 overflow-y-auto min-h-0 bg-[#0C1020] scrollbar-thin">
         
         {/* Tab 1: Chats Thread Workspace */}
         {activeTab === "chats" && !newGroupMode && !showContactsDrawer ? (
           <div className="flex flex-col h-full">
             {/* Offline / Pending Queue Alert Banner */}
             {(networkMode === "offline" || pendingQueuedCount > 0) && (
-              <div className="bg-slate-900 border-b border-slate-800 p-2.5 px-3 flex items-center justify-between text-xs text-white">
+              <div className="bg-[#171B2B] border-b border-[#293047] p-2.5 px-3 flex items-center justify-between text-xs text-[#F4F3FA]">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className={`p-1 rounded-full ${networkMode === "offline" ? "bg-rose-500/20 text-rose-400" : "bg-amber-500/20 text-amber-400"}`}>
                     <Clock className="w-3.5 h-3.5 animate-pulse" />
                   </div>
                   <div className="min-w-0">
                     <p className="font-bold text-[11px] truncate leading-tight">
-                      {networkMode === "offline" ? "Network Status: Offline" : "Pending Outbox Queue"}
+                      {networkMode === "offline" ? "Network Offline" : "Outbox Queue"}
                     </p>
-                    <p className="text-[10px] text-slate-400 truncate">
-                      {pendingQueuedCount} message{pendingQueuedCount !== 1 ? "s" : ""} waiting for restoration
+                    <p className="text-[10px] text-[#A4A8BB] truncate">
+                      {pendingQueuedCount} message{pendingQueuedCount !== 1 ? "s" : ""} pending
                     </p>
                   </div>
                 </div>
                 <button
                   id="chats-tab-open-pending-queue-btn"
                   onClick={() => setShowPendingQueueOverlay(true)}
-                  className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[10px] rounded-lg transition shrink-0 cursor-pointer shadow-sm"
+                  className="px-2 py-0.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-[10px] rounded-lg transition shrink-0 cursor-pointer shadow-sm"
                 >
-                  View Queue
+                  View
                 </button>
               </div>
             )}
 
-            {/* Search inputs */}
-            <div className="p-3 border-b border-slate-200 bg-white space-y-3">
-              <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-                <input
-                  id="chat-search-input"
-                  type="text"
-                  placeholder="Search conversations & messages..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-slate-50 text-xs border border-slate-200 rounded-lg pl-9 pr-8 py-2.5 focus:outline-none focus:border-slate-400 transition"
-                />
-                {searchQuery && (
-                  <button
-                    id="clear-chat-search-btn"
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 p-0.5 rounded hover:bg-slate-200/50 transition cursor-pointer"
-                    title="Clear search"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+            {/* Recent Conversations Heading & Quick Controls */}
+            <div className="px-3.5 py-2 flex items-center justify-between border-b border-[#293047]/60 bg-[#0C1020]">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold tracking-wider uppercase text-[#A4A8BB]">
+                  Recent conversations
+                </span>
+                <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#171B2B] text-[#A4A8BB] border border-[#293047]">
+                  {filteredChats.length}
+                </span>
               </div>
 
-              {/* Quick AI New Chat Button */}
-              {onCreateNewAIChat && (
+              <div className="flex items-center gap-1">
                 <button
-                  id="btn-sidebar-new-ai-chat"
-                  onClick={onCreateNewAIChat}
-                  className="w-full py-2 px-3 bg-gradient-to-r from-purple-900 via-indigo-900 to-slate-900 hover:from-purple-800 hover:to-slate-800 text-white rounded-xl text-xs font-bold transition flex items-center justify-between shadow-sm cursor-pointer border border-purple-500/30"
-                  title="Spawn a new persistent multi-turn AI Chat session"
+                  id="new-group-btn"
+                  onClick={() => setNewGroupMode(true)}
+                  title="New Group Thread"
+                  className="p-1 rounded bg-[#171B2B] hover:bg-[#1e2438] text-[#A4A8BB] hover:text-[#F4F3FA] transition cursor-pointer"
                 >
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-3.5 h-3.5 text-purple-300 animate-pulse" />
-                    <span>+ New AI Chat Session</span>
-                  </div>
-                  {aiStatus?.activeModel && (
-                    <span className="text-[10px] bg-purple-500/20 text-purple-200 border border-purple-400/30 px-1.5 py-0.2 rounded font-mono font-normal">
-                      {aiStatus.activeModel.replace("gemini-", "").replace("gpt-", "")}
-                    </span>
-                  )}
+                  <PlusCircle className="w-3.5 h-3.5" />
                 </button>
-              )}
-
-              {/* Action filters */}
-              <div className="flex gap-1.5 items-center justify-between">
-                <div className="flex gap-1">
-                  {[
-                    { id: "all", label: "All" },
-                    { id: "groups", label: "Groups" },
-                    { id: "unread", label: "Unread" },
-                    { id: "favorites", label: "Favorites" },
-                  ].map((btn) => (
-                    <button
-                      key={btn.id}
-                      id={`chat-filter-${btn.id}`}
-                      onClick={() => setFilterMode(btn.id as any)}
-                      className={`px-2.5 py-1 text-[10px] font-bold rounded-full uppercase tracking-wider transition ${
-                        filterMode === btn.id
-                          ? "bg-slate-900 text-white"
-                          : "bg-white text-slate-500 border border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {btn.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex gap-1.5 items-center">
-                  {onCreateNewAIChat && (
-                    <button
-                      id="new-ai-chat-btn"
-                      onClick={onCreateNewAIChat}
-                      title="Start New AI Conversation"
-                      className="px-2.5 py-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs cursor-pointer shrink-0"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>+ AI Chat</span>
-                    </button>
-                  )}
-                  <button
-                    id="new-group-btn"
-                    onClick={() => setNewGroupMode(true)}
-                    title="Create Group Thread"
-                    className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-lg transition"
-                  >
-                    <PlusCircle className="w-4 h-4" />
-                  </button>
-                  <button
-                    id="new-chat-btn"
-                    onClick={() => setShowContactsDrawer(true)}
-                    title="Direct Message Line"
-                    className="p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 rounded-lg transition"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                  </button>
-                </div>
+                <button
+                  id="new-chat-btn"
+                  onClick={() => setShowContactsDrawer(true)}
+                  title="Direct Message Line"
+                  className="p-1 rounded bg-[#171B2B] hover:bg-[#1e2438] text-[#A4A8BB] hover:text-[#F4F3FA] transition cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                </button>
               </div>
+            </div>
+
+            {/* Filter Pills */}
+            <div className="px-3 py-1.5 flex gap-1 border-b border-[#293047]/40 bg-[#0C1020]">
+              {[
+                { id: "all", label: "All" },
+                { id: "groups", label: "Groups" },
+                { id: "unread", label: "Unread" },
+                { id: "favorites", label: "Favorites" },
+              ].map((btn) => (
+                <button
+                  key={btn.id}
+                  id={`chat-filter-${btn.id}`}
+                  onClick={() => setFilterMode(btn.id as any)}
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded-lg uppercase tracking-wider transition cursor-pointer ${
+                    filterMode === btn.id
+                      ? "bg-[#7629E8]/25 text-[#9B5CFF] border border-[#7629E8]/50"
+                      : "bg-[#171B2B]/60 text-[#A4A8BB] hover:text-[#F4F3FA] border border-[#293047]/60"
+                  }`}
+                >
+                  {btn.label}
+                </button>
+              ))}
             </div>
 
             {/* Chats & Messages List rendering */}
@@ -655,36 +569,37 @@ export default function Sidebar({
                 <div className="space-y-4 py-2">
                   {/* Category 1: Matching Conversations */}
                   <div>
-                    <div className="px-3 py-1 bg-slate-100/70 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+                    <div className="px-3 py-1 bg-[#171B2B]/60 text-[10px] font-bold text-[#A4A8BB] uppercase tracking-wider flex items-center justify-between">
                       <span>Conversations</span>
-                      <span className="bg-slate-200 px-1.5 py-0.2 rounded-full text-[9px] font-extrabold">{filteredChats.length}</span>
+                      <span className="bg-[#171B2B] px-1.5 py-0.2 rounded-full text-[9px] font-extrabold">{filteredChats.length}</span>
                     </div>
 
                     {filteredChats.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic px-4 py-3">No matching conversations found.</p>
+                      <p className="text-xs text-[#A4A8BB] italic px-4 py-3">No matching conversations found.</p>
                     ) : (
-                      <div className="divide-y divide-slate-100">
+                      <div className="divide-y divide-[#293047]/40">
                         {filteredChats.map((chat) => {
                           const unread = chat.unreadCount["user-me"] || 0;
                           const otherUser = chat.type === "one-to-one" ? getOtherUser(chat) : null;
-                          const isTyping = chat.typingUsers.length > 0;
 
                           return (
                             <div
                               key={chat.id}
                               id={`search-chat-item-${chat.id}`}
                               onClick={() => onSelectChat(chat.id)}
-                              className={`flex items-center gap-3 p-3.5 cursor-pointer transition border-l-4 ${
-                                activeChatId === chat.id ? "bg-white border-slate-900" : "hover:bg-white/55 border-transparent"
+                              className={`flex items-center gap-2.5 p-3 cursor-pointer transition border-l-2 ${
+                                activeChatId === chat.id
+                                  ? "bg-[#171B2B] border-[#9B5CFF] text-[#F4F3FA]"
+                                  : "hover:bg-[#171B2B]/60 border-transparent text-[#A4A8BB]"
                               }`}
                             >
                               <div className="relative flex-shrink-0">
                                 {chat.type === "group" ? (
-                                  <div className={`w-10 h-10 rounded-xl ${chat.avatarColor || "bg-slate-800"} flex items-center justify-center text-white font-bold text-xs shadow-inner`}>
+                                  <div className={`w-8 h-8 rounded-lg ${chat.avatarColor || "bg-[#171B2B]"} border border-[#293047] flex items-center justify-center text-white font-bold text-xs`}>
                                     {chat.name.slice(0, 2).toUpperCase()}
                                   </div>
                                 ) : (
-                                  <div className={`w-10 h-10 rounded-full ${otherUser?.avatarColor || "bg-slate-800"} flex items-center justify-center text-white font-bold text-xs shadow-inner`}>
+                                  <div className={`w-8 h-8 rounded-full ${otherUser?.avatarColor || "bg-[#171B2B]"} border border-[#293047] flex items-center justify-center text-white font-bold text-xs`}>
                                     {chat.name.slice(0, 2).toUpperCase()}
                                   </div>
                                 )}
@@ -692,22 +607,13 @@ export default function Sidebar({
 
                               <div className="flex-1 min-w-0">
                                 <div className="flex justify-between items-baseline mb-0.5">
-                                  <h4 className="text-xs font-bold text-slate-800 truncate flex items-center gap-1">
+                                  <h4 className="text-xs font-semibold text-[#F4F3FA] truncate flex items-center gap-1">
                                     {chat.name}
-                                    {otherUser?.isFavorite && <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />}
+                                    {otherUser?.isFavorite && <Star className="w-3 h-3 text-amber-400 fill-amber-400" />}
                                   </h4>
                                 </div>
-                                <p className="text-xs text-slate-400 truncate flex items-center gap-1.5">
-                                  {chat.lastMessage?.status === "pending" || chat.lastMessage?.status === "queued" ? (
-                                    <span className="text-[9px] bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider shrink-0 flex items-center gap-1 shadow-2xs">
-                                      <Clock className="w-2.5 h-2.5 text-amber-600 animate-pulse" /> Pending
-                                    </span>
-                                  ) : chat.lastMessage?.status === "offline" ? (
-                                    <span className="text-[9px] bg-rose-100 text-rose-900 border border-rose-300 px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider shrink-0 flex items-center gap-1 shadow-2xs">
-                                      <WifiOff className="w-2.5 h-2.5 text-rose-600" /> Offline
-                                    </span>
-                                  ) : null}
-                                  <span className="truncate">{chat.lastMessage?.text || "Start secure chat lines..."}</span>
+                                <p className="text-[11px] text-[#A4A8BB] truncate">
+                                  {chat.lastMessage?.text || "Start conversation..."}
                                 </p>
                               </div>
                             </div>
@@ -719,38 +625,38 @@ export default function Sidebar({
 
                   {/* Category 2: Matching Messages */}
                   <div>
-                    <div className="px-3 py-1 bg-slate-100/70 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+                    <div className="px-3 py-1 bg-[#171B2B]/60 text-[10px] font-bold text-[#A4A8BB] uppercase tracking-wider flex items-center justify-between">
                       <span>Messages</span>
-                      <span className="bg-slate-200 px-1.5 py-0.2 rounded-full text-[9px] font-extrabold">{searchResultsMessages.length}</span>
+                      <span className="bg-[#171B2B] px-1.5 py-0.2 rounded-full text-[9px] font-extrabold">{searchResultsMessages.length}</span>
                     </div>
 
                     {isSearchingMessages ? (
-                      <p className="text-xs text-slate-400 italic px-4 py-3">Searching message text...</p>
+                      <p className="text-xs text-[#A4A8BB] italic px-4 py-3">Searching message text...</p>
                     ) : searchResultsMessages.length === 0 ? (
-                      <p className="text-xs text-slate-400 italic px-4 py-3">No matching messages found.</p>
+                      <p className="text-xs text-[#A4A8BB] italic px-4 py-3">No matching messages found.</p>
                     ) : (
-                      <div className="divide-y divide-slate-100">
+                      <div className="divide-y divide-[#293047]/40">
                         {searchResultsMessages.map((msg) => (
                           <div
                             key={msg.id}
                             id={`search-msg-item-${msg.id}`}
                             onClick={() => onSelectChat(msg.chatId)}
-                            className="p-3 hover:bg-slate-100/70 cursor-pointer transition border-l-4 border-transparent hover:border-indigo-500 flex items-start gap-2.5"
+                            className="p-3 hover:bg-[#171B2B]/70 cursor-pointer transition border-l-2 border-transparent hover:border-[#9B5CFF] flex items-start gap-2.5"
                           >
-                            <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                            <div className="w-6 h-6 rounded bg-[#7629E8]/20 text-[#9B5CFF] flex items-center justify-center shrink-0 mt-0.5">
                               <MessageCircle className="w-3.5 h-3.5" />
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex justify-between items-baseline mb-0.5">
-                                <span className="text-xs font-bold text-slate-800 truncate">
+                                <span className="text-xs font-bold text-[#F4F3FA] truncate">
                                   {msg.chatName}
                                 </span>
-                                <span className="text-[10px] text-slate-400 font-semibold shrink-0 ml-1">
+                                <span className="text-[10px] text-[#A4A8BB] font-mono shrink-0 ml-1">
                                   {new Date(msg.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-slate-600 font-medium line-clamp-2 leading-relaxed">
-                                <span className="text-slate-800 font-bold">{msg.senderName}: </span>
+                              <p className="text-[11px] text-[#A4A8BB] line-clamp-2 leading-relaxed">
+                                <span className="text-[#F4F3FA] font-semibold">{msg.senderName}: </span>
                                 {msg.text}
                               </p>
                             </div>
@@ -762,50 +668,53 @@ export default function Sidebar({
                 </div>
               ) : filteredChats.length === 0 ? (
                 <div className="text-center py-12 px-4">
-                  <p className="text-xs text-neutral-400 italic">No matching conversations found.</p>
+                  <p className="text-xs text-[#A4A8BB] italic">No conversations yet. Start a new chat.</p>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-100">
-                  {filteredChats.map((chat) => {
+                <div className="divide-y divide-[#293047]/30">
+                  {(showAllConversations ? filteredChats : filteredChats.slice(0, 8)).map((chat) => {
                     const unread = chat.unreadCount["user-me"] || 0;
                     const otherUser = chat.type === "one-to-one" ? getOtherUser(chat) : null;
                     const isTyping = chat.typingUsers.length > 0;
                     const draftText = localStorage.getItem(`aether_chat_draft_${chat.id}`);
+                    const isSelected = activeChatId === chat.id;
 
                     return (
                       <div
                         key={chat.id}
                         id={`chat-item-${chat.id}`}
                         onClick={() => onSelectChat(chat.id)}
-                        className={`flex items-center gap-3 p-3.5 cursor-pointer transition border-l-4 group ${
-                          activeChatId === chat.id ? "bg-white border-slate-900" : "hover:bg-white/55 border-transparent"
+                        className={`flex items-center gap-2.5 p-3 cursor-pointer transition border-l-2 group ${
+                          isSelected
+                            ? "bg-[#171B2B] border-[#9B5CFF] text-[#F4F3FA] shadow-xs"
+                            : "hover:bg-[#171B2B]/60 border-transparent text-[#A4A8BB] hover:text-[#F4F3FA]"
                         }`}
                       >
-                        {/* Avatar design */}
+                        {/* Avatar */}
                         <div className="relative flex-shrink-0">
                           {chat.type === "group" ? (
-                            <div className={`w-11 h-11 rounded-xl ${chat.avatarColor || "bg-slate-800"} flex items-center justify-center text-white font-bold text-sm shadow-inner`}>
+                            <div className={`w-9 h-9 rounded-xl ${chat.avatarColor || "bg-[#171B2B]"} border border-[#293047] flex items-center justify-center text-white font-bold text-xs`}>
                               {chat.name.slice(0, 2).toUpperCase()}
                             </div>
                           ) : (
-                            <div className={`w-11 h-11 rounded-full ${otherUser?.avatarColor || "bg-slate-800"} flex items-center justify-center text-white font-bold text-sm shadow-inner`}>
+                            <div className={`w-9 h-9 rounded-full ${otherUser?.avatarColor || "bg-[#171B2B]"} border border-[#293047] flex items-center justify-center text-white font-bold text-xs`}>
                               {chat.name.slice(0, 2).toUpperCase()}
                             </div>
                           )}
                           {otherUser?.status === "online" ? (
-                            <span className="absolute bottom-0 right-0 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full" />
+                            <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-[#0C1020] rounded-full" />
                           ) : null}
                         </div>
 
                         {/* Info details */}
                         <div className="flex-1 min-w-0">
-                          <div className="flex justify-between items-baseline mb-1">
-                            <h4 className="text-xs font-bold text-slate-800 truncate flex items-center gap-1">
+                          <div className="flex justify-between items-baseline mb-0.5">
+                            <h4 className="text-xs font-semibold text-[#F4F3FA] truncate max-w-[170px] flex items-center gap-1">
                               {chat.name}
-                              {otherUser?.isFavorite && <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />}
+                              {otherUser?.isFavorite && <Star className="w-3 h-3 text-amber-400 fill-amber-400" />}
                             </h4>
                             <div className="flex items-center gap-1">
-                              {/* Inline Quick Action Buttons for Rename & Delete */}
+                              {/* Hover Action Buttons for Rename & Delete */}
                               <div
                                 className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
                                 onClick={(e) => e.stopPropagation()}
@@ -819,7 +728,7 @@ export default function Sidebar({
                                         onRenameChat(chat.id, newTitle.trim());
                                       }
                                     }}
-                                    className="p-1 hover:bg-slate-200 rounded text-slate-400 hover:text-slate-700 transition cursor-pointer"
+                                    className="p-1 hover:bg-[#171B2B] rounded text-[#A4A8BB] hover:text-[#F4F3FA] transition cursor-pointer"
                                     title="Rename conversation"
                                   >
                                     <Edit3 className="w-3 h-3" />
@@ -833,14 +742,14 @@ export default function Sidebar({
                                         onDeleteChat(chat.id);
                                       }
                                     }}
-                                    className="p-1 hover:bg-rose-100 rounded text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                                    className="p-1 hover:bg-rose-950/60 rounded text-[#A4A8BB] hover:text-rose-400 transition cursor-pointer"
                                     title="Delete conversation"
                                   >
                                     <Trash2 className="w-3 h-3" />
                                   </button>
                                 )}
                               </div>
-                              <span className="text-[10px] text-slate-400 font-semibold shrink-0">
+                              <span className="text-[10px] text-[#A4A8BB]/80 font-mono shrink-0">
                                 {chat.lastMessage
                                   ? new Date(chat.lastMessage.timestamp).toLocaleTimeString([], {
                                       hour: "2-digit",
@@ -853,37 +762,20 @@ export default function Sidebar({
 
                           <div className="flex justify-between items-center">
                             {isTyping ? (
-                              <span className="text-emerald-500 font-bold text-[11px] animate-pulse">typing...</span>
+                              <span className="text-emerald-400 font-bold text-[11px] animate-pulse">typing...</span>
                             ) : draftText ? (
-                              <p className="text-xs text-amber-600 font-medium truncate max-w-[200px] flex items-center gap-1">
-                                <span className="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.2 rounded font-bold uppercase tracking-wider shrink-0">Draft</span>
-                                <span className="text-slate-600 truncate">{draftText}</span>
+                              <p className="text-[11px] text-amber-400 font-medium truncate max-w-[180px] flex items-center gap-1">
+                                <span className="text-[9px] bg-amber-500/20 text-amber-300 px-1 py-0.2 rounded font-bold uppercase tracking-wider shrink-0">Draft</span>
+                                <span className="truncate">{draftText}</span>
                               </p>
                             ) : (
-                              <p className="text-xs text-slate-400 truncate max-w-[200px] flex items-center gap-1.5">
-                                {chat.lastMessage?.status === "pending" || chat.lastMessage?.status === "queued" ? (
-                                  <span className="text-[9px] bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider shrink-0 flex items-center gap-1 shadow-2xs">
-                                    <Clock className="w-2.5 h-2.5 text-amber-600 animate-pulse" /> Pending
-                                  </span>
-                                ) : chat.lastMessage?.status === "offline" ? (
-                                  <span className="text-[9px] bg-rose-100 text-rose-900 border border-rose-300 px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider shrink-0 flex items-center gap-1 shadow-2xs">
-                                    <WifiOff className="w-2.5 h-2.5 text-rose-600" /> Offline
-                                  </span>
-                                ) : chat.lastMessage?.senderId === "user-me" ? (
-                                  chat.lastMessage?.status === "read" || (chat.lastMessage as any)?.readStatus === "read" ? (
-                                    <CheckCheck className="w-3.5 h-3.5 text-blue-500 shrink-0 stroke-[2.5]" title="Read by recipient" />
-                                  ) : chat.lastMessage?.status === "delivered" ? (
-                                    <CheckCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" title="Delivered" />
-                                  ) : (
-                                    <Check className="w-3.5 h-3.5 text-slate-400 shrink-0" title="Sent" />
-                                  )
-                                ) : null}
-                                <span className="truncate">{chat.lastMessage?.text || "Start secure chat lines..."}</span>
+                              <p className="text-[11px] text-[#A4A8BB] truncate max-w-[180px] flex items-center gap-1">
+                                <span className="truncate">{chat.lastMessage?.text || "Start secure conversation..."}</span>
                               </p>
                             )}
                             
                             {unread > 0 ? (
-                              <span className="bg-emerald-500 text-white font-bold text-[9px] px-2 py-0.5 rounded-full shadow-sm">
+                              <span className="bg-[#7629E8] text-white font-bold text-[9px] px-1.5 py-0.2 rounded-full shadow-sm">
                                 {unread}
                               </span>
                             ) : null}
@@ -892,6 +784,19 @@ export default function Sidebar({
                       </div>
                     );
                   })}
+
+                  {/* "More" option if additional conversations exist */}
+                  {filteredChats.length > 8 && !searchQuery.trim() && (
+                    <div className="p-2 text-center bg-[#0C1020]">
+                      <button
+                        id="toggle-more-conversations-btn"
+                        onClick={() => setShowAllConversations(!showAllConversations)}
+                        className="text-[11px] font-semibold text-[#9B5CFF] hover:text-white px-3 py-1 rounded-lg hover:bg-[#171B2B] transition cursor-pointer"
+                      >
+                        {showAllConversations ? "Show fewer conversations" : `+ More conversations (${filteredChats.length - 8})`}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -1540,6 +1445,171 @@ export default function Sidebar({
         )}
 
       </div>
+
+      {/* Middle Section: Clean icons and consistent vertical spacing */}
+      <div className="px-3 py-2 border-t border-[#293047] bg-[#0C1020] grid grid-cols-4 gap-1 shrink-0">
+        <button
+          id="sidebar-nav-chats"
+          onClick={() => {
+            setActiveTab("chats");
+            setNewGroupMode(false);
+            setShowContactsDrawer(false);
+          }}
+          className={`py-1.5 px-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-semibold transition cursor-pointer ${
+            activeTab === "chats"
+              ? "bg-[#171B2B] text-[#9B5CFF] border border-[#293047]"
+              : "text-[#A4A8BB] hover:text-[#F4F3FA] hover:bg-[#171B2B]/50"
+          }`}
+          title="Chats & Conversations"
+        >
+          <MessageSquare className="w-4 h-4" />
+          <span>Chats</span>
+        </button>
+
+        <button
+          id="sidebar-nav-settings"
+          onClick={() => {
+            setActiveTab(activeTab === "settings" ? "chats" : "settings");
+            setNewGroupMode(false);
+            setShowContactsDrawer(false);
+          }}
+          className={`py-1.5 px-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-semibold transition cursor-pointer ${
+            activeTab === "settings"
+              ? "bg-[#171B2B] text-[#9B5CFF] border border-[#293047]"
+              : "text-[#A4A8BB] hover:text-[#F4F3FA] hover:bg-[#171B2B]/50"
+          }`}
+          title="User & System Settings"
+        >
+          <Settings className="w-4 h-4" />
+          <span>Settings</span>
+        </button>
+
+        <button
+          id="sidebar-nav-help"
+          onClick={() => setShowHelpModal(true)}
+          className="py-1.5 px-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-semibold text-[#A4A8BB] hover:text-[#F4F3FA] hover:bg-[#171B2B]/50 transition cursor-pointer"
+          title="Help & Support"
+        >
+          <HelpCircle className="w-4 h-4 text-sky-400" />
+          <span>Help</span>
+        </button>
+
+        <button
+          id="sidebar-nav-calls"
+          onClick={() => {
+            setActiveTab(activeTab === "calls" ? "chats" : "calls");
+            setNewGroupMode(false);
+            setShowContactsDrawer(false);
+          }}
+          className={`py-1.5 px-2 rounded-lg flex flex-col items-center gap-1 text-[10px] font-semibold transition cursor-pointer ${
+            activeTab === "calls"
+              ? "bg-[#171B2B] text-[#9B5CFF] border border-[#293047]"
+              : "text-[#A4A8BB] hover:text-[#F4F3FA] hover:bg-[#171B2B]/50"
+          }`}
+          title="Audio & Video Calls"
+        >
+          <Phone className="w-4 h-4" />
+          <span>Calls</span>
+        </button>
+      </div>
+
+      {/* Bottom Section: Authenticated User Avatar, Name, Email, Logout */}
+      <div className="p-3 border-t border-[#293047] bg-[#0C1020] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#7629E8] to-[#9B5CFF] flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-sm ring-1 ring-[#9B5CFF]/40">
+            {me?.name.slice(0, 2).toUpperCase() || "ME"}
+          </div>
+          <div className="min-w-0">
+            <h4 className="text-xs font-bold text-[#F4F3FA] truncate leading-tight">
+              {me?.name || "Active Line"}
+            </h4>
+            <p className="text-[10px] text-[#A4A8BB] truncate leading-tight">
+              {me?.email || "user@ayqenix.ai"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {onSignOut && (
+            <button
+              id="sidebar-logout-btn"
+              onClick={onSignOut}
+              className="p-1.5 rounded-lg text-[#A4A8BB] hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer"
+              title="Sign Out / Switch Account"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Help & Support Modal */}
+      {showHelpModal && (
+        <div
+          id="help-modal-backdrop"
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setShowHelpModal(false)}
+        >
+          <div
+            id="help-modal-card"
+            className="bg-[#171B2B] border border-[#293047] rounded-2xl p-6 max-w-md w-full shadow-2xl text-[#F4F3FA] space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#293047] pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[#7629E8]/20 border border-[#7629E8]/40 flex items-center justify-center text-[#9B5CFF]">
+                  <HelpCircle className="w-4 h-4" />
+                </div>
+                <h3 className="font-bold text-sm">Help &amp; Support</h3>
+              </div>
+              <button
+                id="close-help-modal-btn"
+                onClick={() => setShowHelpModal(false)}
+                className="text-[#A4A8BB] hover:text-[#F4F3FA] p-1 rounded transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs text-[#A4A8BB]">
+              <div>
+                <h4 className="font-bold text-[#F4F3FA] mb-1">Keyboard Navigation</h4>
+                <div className="space-y-1.5 font-mono text-[11px]">
+                  <div className="flex justify-between bg-[#0D1426] p-2 rounded-lg border border-[#293047]">
+                    <span>Send message</span>
+                    <span className="text-[#9B5CFF] font-bold">Enter</span>
+                  </div>
+                  <div className="flex justify-between bg-[#0D1426] p-2 rounded-lg border border-[#293047]">
+                    <span>New line in composer</span>
+                    <span className="text-[#9B5CFF] font-bold">Shift + Enter</span>
+                  </div>
+                  <div className="flex justify-between bg-[#0D1426] p-2 rounded-lg border border-[#293047]">
+                    <span>Quick Reply popup</span>
+                    <span className="text-[#9B5CFF] font-bold">Zap icon / Button</span>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <h4 className="font-bold text-[#F4F3FA] mb-1">AYQENIX Features</h4>
+                <p className="leading-relaxed">
+                  Persistent conversations, AI-generated quick reply recommendations, markdown code highlighting with one-tap copy, and full offline resilience.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#293047] flex justify-end">
+              <button
+                id="dismiss-help-modal-btn"
+                onClick={() => setShowHelpModal(false)}
+                className="px-4 py-2 bg-gradient-to-r from-[#7629E8] to-[#9B5CFF] text-white rounded-xl text-xs font-semibold hover:opacity-95 transition cursor-pointer"
+              >
+                Got it
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Offline Pending Queue Overlay Drawer */}
       {showPendingQueueOverlay && (

@@ -985,6 +985,75 @@ app.post("/api/ai/quick-replies", async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
+// VEO 3 VIDEO GENERATION (veo-3.1-fast-generate-preview)
+// -----------------------------------------------------------------------------
+app.post("/api/generate-video", authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  const { prompt, aspectRatio = "16:9", chatId } = req.body;
+  if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
+    return res.status(400).json({ error: "Prompt is required to generate video." });
+  }
+
+  const validRatio = aspectRatio === "9:16" ? "9:16" : "16:9";
+
+  try {
+    const { operationName } = await aiService.generateVideo(prompt.trim(), validRatio);
+    res.json({
+      success: true,
+      operationName,
+      aspectRatio: validRatio,
+      prompt: prompt.trim(),
+      chatId,
+    });
+  } catch (err: any) {
+    console.error("Veo video generation error:", err);
+    res.status(500).json({ error: err.message || "Failed to trigger video generation." });
+  }
+});
+
+app.post("/api/video-status", authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
+  const { operationName } = req.body;
+  if (!operationName) {
+    return res.status(400).json({ error: "operationName is required." });
+  }
+
+  try {
+    const status = await aiService.getVideoStatus(operationName);
+    res.json(status);
+  } catch (err: any) {
+    console.error("Veo status check error:", err);
+    res.status(500).json({ error: err.message || "Failed to fetch video operation status." });
+  }
+});
+
+app.all("/api/video-download", async (req: Request, res: Response) => {
+  const operationName = (req.body?.operationName || req.query?.operationName) as string;
+  if (!operationName) {
+    return res.status(400).json({ error: "operationName is required." });
+  }
+
+  try {
+    const { uri, apiKey } = await aiService.getVideoUri(operationName);
+    const videoRes = await fetch(uri, {
+      headers: { "x-goog-api-key": apiKey },
+    });
+
+    if (!videoRes.ok) {
+      return res.status(videoRes.status).json({ error: "Failed to download generated video." });
+    }
+
+    res.setHeader("Content-Type", "video/mp4");
+    res.setHeader("Content-Disposition", 'inline; filename="ayqenix-veo-video.mp4"');
+
+    const arrayBuffer = await videoRes.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    res.send(buffer);
+  } catch (err: any) {
+    console.error("Veo video download error:", err);
+    res.status(500).json({ error: err.message || "Failed to download video stream." });
+  }
+});
+
+// -----------------------------------------------------------------------------
 // VITE OR STATIC SERVING MIDDLEWARE
 // -----------------------------------------------------------------------------
 async function bootstrap() {

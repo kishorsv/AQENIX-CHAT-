@@ -17,12 +17,13 @@
     --color-text-secondary: #475569;
     --color-text-muted: #94a3b8;
     
-    /* Brand Accent: Electric Indigo / Violet */
-    --color-brand-primary: #6366f1;
-    --color-brand-hover: #4f46e5;
-    --color-brand-active: #4338ca;
-    --color-brand-surface: #eef2ff;
-    --color-brand-border: #c7d2fe;
+    /* Brand Accent: Electric Violet / Purple */
+    --color-brand-primary: #7629E8;
+    --color-brand-hover: #6722cd;
+    --color-brand-active: #591ab8;
+    --color-brand-bright: #9B5CFF;
+    --color-brand-surface: #f3e8ff;
+    --color-brand-border: #d8b4fe;
     
     /* Highlight Accent: Restrained Cyan */
     --color-accent-cyan: #06b6d4;
@@ -34,36 +35,39 @@
     --color-danger: #ef4444;
 
     /* Message Bubbles */
-    --bubble-user-bg: #4f46e5;
+    --bubble-user-bg: #7629E8;
     --bubble-user-text: #ffffff;
-    --bubble-assistant-bg: #f8fafc;
+    --bubble-assistant-bg: #ffffff;
     --bubble-assistant-text: #0f172a;
     --bubble-assistant-border: #e2e8f0;
   }
 
   html.dark {
-    /* Dark Theme Palette (Deep Midnight Navy) */
-    --color-canvas: #0b0f19;
-    --color-surface: #0f172a;
-    --color-surface-subtle: #1e293b;
-    --color-surface-hover: #1e293b;
-    --color-border: rgba(255, 255, 255, 0.08);
-    --color-border-subtle: rgba(255, 255, 255, 0.04);
-    --color-border-hover: rgba(255, 255, 255, 0.16);
-    --color-text-primary: #f8fafc;
-    --color-text-secondary: #94a3b8;
-    --color-text-muted: #64748b;
+    /* Screenshot-Based Nebula Dark Theme Palette */
+    --color-canvas: #080B16;
+    --color-sidebar: #0C1020;
+    --color-workspace: #0D1426;
+    --color-surface: #171B2B;
+    --color-surface-subtle: #121829;
+    --color-surface-hover: #1e2438;
+    --color-border: #293047;
+    --color-border-subtle: #1f2538;
+    --color-border-hover: #3d4666;
+    --color-text-primary: #F4F3FA;
+    --color-text-secondary: #A4A8BB;
+    --color-text-muted: #6e748d;
 
-    /* Brand Accent */
-    --color-brand-primary: #6366f1;
-    --color-brand-hover: #818cf8;
-    --color-brand-active: #a5b4fc;
-    --color-brand-surface: rgba(99, 102, 241, 0.12);
-    --color-brand-border: rgba(99, 102, 241, 0.3);
+    /* Brand Accent: Violet and Bright Purple */
+    --color-brand-primary: #7629E8;
+    --color-brand-hover: #863cf0;
+    --color-brand-active: #9B5CFF;
+    --color-brand-bright: #9B5CFF;
+    --color-brand-surface: rgba(118, 41, 232, 0.15);
+    --color-brand-border: rgba(155, 92, 255, 0.35);
 
     /* Highlight Accent */
-    --color-accent-cyan: #06b6d4;
-    --color-accent-cyan-surface: rgba(6, 182, 212, 0.1);
+    --color-accent-cyan: #38bdf8;
+    --color-accent-cyan-surface: rgba(56, 189, 248, 0.1);
 
     /* Semantic Status */
     --color-success: #10b981;
@@ -71,11 +75,11 @@
     --color-danger: #f87171;
 
     /* Message Bubbles */
-    --bubble-user-bg: #312e81;
-    --bubble-user-text: #ffffff;
-    --bubble-assistant-bg: #111827;
-    --bubble-assistant-text: #f8fafc;
-    --bubble-assistant-border: rgba(255, 255, 255, 0.08);
+    --bubble-user-bg: #171B2B;
+    --bubble-user-text: #F4F3FA;
+    --bubble-assistant-bg: #0D1426;
+    --bubble-assistant-text: #F4F3FA;
+    --bubble-assistant-border: #293047;
   }
 
   body {

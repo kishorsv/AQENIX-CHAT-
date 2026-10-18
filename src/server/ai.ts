@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, GenerateVideosOperation } from "@google/genai";
 import OpenAI from "openai";
 
 export interface ChatMessageContext {
@@ -396,6 +396,62 @@ Do NOT include markdown formatting or backticks. Return raw JSON array only.`;
       { text: "Looking into this right away! ⚡", category: "action", emoji: "⚡" },
       { text: "Thanks for the update! Have a great day 😊", category: "friendly", emoji: "😊" },
     ];
+  }
+
+  /**
+   * Veo 3 Video Generation using veo-3.1-fast-generate-preview
+   */
+  public async generateVideo(
+    prompt: string,
+    aspectRatio: "16:9" | "9:16" = "16:9"
+  ): Promise<{ operationName: string }> {
+    const client = this.getGeminiClient();
+    const operation = await client.models.generateVideos({
+      model: "veo-3.1-fast-generate-preview",
+      prompt,
+      config: {
+        numberOfVideos: 1,
+        resolution: "720p",
+        aspectRatio,
+      },
+    });
+
+    if (!operation.name) {
+      throw new Error("Video generation operation did not return a valid operation name.");
+    }
+
+    return { operationName: operation.name };
+  }
+
+  public async getVideoStatus(operationName: string): Promise<{
+    done?: boolean;
+    error?: any;
+    hasVideo?: boolean;
+  }> {
+    const client = this.getGeminiClient();
+    const op = new GenerateVideosOperation();
+    op.name = operationName;
+    const updated = await client.operations.getVideosOperation({ operation: op });
+    const hasVideo = Boolean(updated.response?.generatedVideos?.[0]?.video?.uri);
+
+    return {
+      done: updated.done,
+      error: updated.error,
+      hasVideo,
+    };
+  }
+
+  public async getVideoUri(operationName: string): Promise<{ uri: string; apiKey: string }> {
+    const client = this.getGeminiClient();
+    const op = new GenerateVideosOperation();
+    op.name = operationName;
+    const updated = await client.operations.getVideosOperation({ operation: op });
+    const uri = updated.response?.generatedVideos?.[0]?.video?.uri;
+    if (!uri) {
+      throw new Error("Video download URI is not available yet. Generation may still be processing.");
+    }
+    const apiKey = process.env.GEMINI_API_KEY || "";
+    return { uri, apiKey };
   }
 }
 
