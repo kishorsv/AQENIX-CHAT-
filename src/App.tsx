@@ -26,11 +26,14 @@ import {
   saveMessageToFirestore,
   loadConversationsFromFirestore,
   loadMessagesFromFirestore,
+  subscribeToFirestoreMessages,
 } from "./lib/firestoreService";
+import type { Unsubscribe } from "firebase/firestore";
 
 export default function App() {
   // Authentication states
   const [isAuthenticated, setIsAuthenticated] = useState(true);
+  const [isAuthReady, setIsAuthReady] = useState(false);
   const [sessionToken, setSessionToken] = useState<string>(() => {
     try {
       return localStorage.getItem("ayqenix_session_token") || "";
@@ -50,6 +53,7 @@ export default function App() {
   const [forgotError, setForgotError] = useState<string | null>(null);
 
   const currentUserId = firebaseUser?.uid || "user-me";
+  const activeMsgUnsubscribeRef = useRef<Unsubscribe | null>(null);
 
   const [loginCredential, setLoginCredential] = useState("");
   const [loginType, setLoginType] = useState<"email" | "phone">("email");
@@ -109,16 +113,32 @@ export default function App() {
 
   // Initial Seed fetches & Firebase Auth State Listener
   useEffect(() => {
+    let isMounted = true;
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (!isMounted) return;
+      setIsAuthReady(true);
+      setFirebaseUser(user);
+
       if (user) {
-        setFirebaseUser(user);
         setIsAuthenticated(true);
-        // Persist profile to Firestore
-        syncUserProfileToFirestore(user.uid, {
-          name: user.displayName || user.email?.split("@")[0] || "AYQENIX Member",
-          email: user.email || "",
-          avatarUrl: user.photoURL || "",
-        });
+        // Persist profile to Firestore only with verified auth
+        try {
+          await syncUserProfileToFirestore(user.uid, {
+            name: user.displayName || user.email?.split("@")[0] || "AYQENIX Member",
+            email: user.email || "",
+            avatarUrl: user.photoURL || "",
+          });
+        } catch (e) {
+          console.warn("Profile sync notice:", e);
+        }
+        // Load cloud conversations for authenticated user
+        fetchChats(user.uid);
+      } else {
+        // Clean up listeners on sign-out
+        if (activeMsgUnsubscribeRef.current) {
+          activeMsgUnsubscribeRef.current();
+          activeMsgUnsubscribeRef.current = null;
+        }
       }
     });
 
@@ -131,32 +151,69 @@ export default function App() {
     fetchAdminMetrics();
     fetchAIStatus();
 
-    return () => unsubscribe();
-  }, [sessionToken, firebaseUser]);
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [sessionToken]);
 
   // Select first chat if activeChatId not set and chats exist
   useEffect(() => {
     if (!activeChatId && chats.length > 0) {
       const defaultChat = chats[0];
       setActiveChatId(defaultChat.id);
-      fetchMessages(defaultChat.id);
+      fetchMessages(defaultChat.id, firebaseUser?.uid);
     }
   }, [chats, activeChatId]);
 
-  // Continuous real-time simulated WebSocket / polling sync intervals (every 2.5 seconds)
+  // Real-time Firestore message subscription with automatic cleanup on chat/user switch
+  useEffect(() => {
+    if (activeMsgUnsubscribeRef.current) {
+      activeMsgUnsubscribeRef.current();
+      activeMsgUnsubscribeRef.current = null;
+    }
+
+    if (!activeChatId) return;
+
+    // Load initial messages for active chat
+    fetchMessages(activeChatId, firebaseUser?.uid);
+
+    // Only subscribe to Firestore if authenticated with matching UID
+    const authUid = firebaseUser?.uid;
+    if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+      const unsub = subscribeToFirestoreMessages(authUid, activeChatId, (cloudMsgs) => {
+        if (cloudMsgs.length > 0) {
+          setMessages((prev) => {
+            const map = new Map<string, Message>();
+            prev.forEach((m) => map.set(m.id, m));
+            cloudMsgs.forEach((cm) => map.set(cm.id, cm));
+            return Array.from(map.values()).sort(
+              (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+            );
+          });
+        }
+      });
+      activeMsgUnsubscribeRef.current = unsub;
+    }
+
+    return () => {
+      if (activeMsgUnsubscribeRef.current) {
+        activeMsgUnsubscribeRef.current();
+        activeMsgUnsubscribeRef.current = null;
+      }
+    };
+  }, [activeChatId, firebaseUser]);
+
+  // Background status sync intervals (every 4 seconds) - does NOT poll Firestore to prevent permission noise/quota usage
   useEffect(() => {
     const interval = setInterval(() => {
-      fetchChats();
       fetchStories();
       fetchCalls();
       fetchReports();
-      if (activeChatId && !isStreaming) {
-        fetchMessages(activeChatId);
-      }
-    }, 2500);
+    }, 4000);
 
     return () => clearInterval(interval);
-  }, [activeChatId, isStreaming]);
+  }, []);
 
   // Fetch helpers
   const fetchAIStatus = async () => {
@@ -182,7 +239,8 @@ export default function App() {
     }
   };
 
-  const fetchChats = async () => {
+  const fetchChats = async (userUid?: string) => {
+    const uidToUse = userUid || firebaseUser?.uid;
     try {
       const res = await fetch("/api/conversations", { headers: getAuthHeaders() });
       let mapped: Chat[] = [];
@@ -191,35 +249,33 @@ export default function App() {
         mapped = data.map((c: any) => ({
           ...c,
           name: c.title || "Conversation",
-          unreadCount: { [currentUserId]: 0 },
+          unreadCount: { [uidToUse || "user-me"]: 0 },
           typingUsers: [],
         }));
       }
 
-      // Merge with Firestore cloud conversations
-      if (currentUserId) {
-        const cloudChats = await loadConversationsFromFirestore(currentUserId);
-        if (cloudChats.length > 0) {
-          const map = new Map<string, Chat>();
-          mapped.forEach((c) => map.set(c.id, c));
-          cloudChats.forEach((cc) => {
-            if (!map.has(cc.id)) {
-              map.set(cc.id, cc);
-            }
-          });
-          mapped = Array.from(map.values());
+      // Merge with Firestore cloud conversations ONLY if user is genuinely authenticated
+      if (uidToUse && auth.currentUser && auth.currentUser.uid === uidToUse) {
+        try {
+          const cloudChats = await loadConversationsFromFirestore(uidToUse);
+          if (cloudChats.length > 0) {
+            const map = new Map<string, Chat>();
+            mapped.forEach((c) => map.set(c.id, c));
+            cloudChats.forEach((cc) => {
+              if (!map.has(cc.id)) {
+                map.set(cc.id, cc);
+              }
+            });
+            mapped = Array.from(map.values());
+          }
+        } catch (err) {
+          console.warn("Firestore cloudChats load error:", err);
         }
       }
 
       setChats(mapped);
     } catch (e) {
       console.warn("Fetch chats offline or retrying", e);
-      if (currentUserId) {
-        const cloudChats = await loadConversationsFromFirestore(currentUserId);
-        if (cloudChats.length > 0) {
-          setChats(cloudChats);
-        }
-      }
     }
   };
 
@@ -256,7 +312,8 @@ export default function App() {
     }
   };
 
-  const fetchMessages = async (chatId: string) => {
+  const fetchMessages = async (chatId: string, userUid?: string) => {
+    const uidToUse = userUid || firebaseUser?.uid;
     try {
       const res = await fetch(`/api/conversations/${chatId}/messages`, { headers: getAuthHeaders() });
       if (res.ok) {
@@ -271,21 +328,19 @@ export default function App() {
           return;
         }
       }
-      // If server has no records, fallback to Firestore messages
-      if (currentUserId) {
-        const cloudMsgs = await loadMessagesFromFirestore(currentUserId, chatId);
-        if (cloudMsgs.length > 0) {
-          setMessages(cloudMsgs);
+      // If server has no records, fallback to Firestore messages ONLY if user is genuinely authenticated
+      if (uidToUse && auth.currentUser && auth.currentUser.uid === uidToUse) {
+        try {
+          const cloudMsgs = await loadMessagesFromFirestore(uidToUse, chatId);
+          if (cloudMsgs.length > 0) {
+            setMessages(cloudMsgs);
+          }
+        } catch (err) {
+          console.warn("Firestore cloudMsgs load error:", err);
         }
       }
     } catch (e) {
       console.warn("Fetch messages offline or retrying", e);
-      if (currentUserId) {
-        const cloudMsgs = await loadMessagesFromFirestore(currentUserId, chatId);
-        if (cloudMsgs.length > 0) {
-          setMessages(cloudMsgs);
-        }
-      }
     }
   };
 
@@ -596,6 +651,10 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
+    if (activeMsgUnsubscribeRef.current) {
+      activeMsgUnsubscribeRef.current();
+      activeMsgUnsubscribeRef.current = null;
+    }
     try {
       await firebaseSignOut(auth);
     } catch (e) {
@@ -636,9 +695,10 @@ export default function App() {
       setMessages([]);
       setChatError(null);
 
-      // Persist to Firestore cloud database
-      if (currentUserId) {
-        saveConversationToFirestore(currentUserId, mapped);
+      // Persist to Firestore cloud database only if authenticated
+      const authUid = firebaseUser?.uid;
+      if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+        saveConversationToFirestore(authUid, mapped);
       }
     } catch (err) {
       console.error("Create AI Chat error:", err);
@@ -658,9 +718,10 @@ export default function App() {
           prev.map((c) => (c.id === chatId ? { ...c, title: newTitle, name: newTitle } : c))
         );
       }
-      // Persist rename to Firestore cloud database
-      if (currentUserId) {
-        saveConversationToFirestore(currentUserId, { id: chatId, title: newTitle });
+      // Persist rename to Firestore cloud database only if authenticated
+      const authUid = firebaseUser?.uid;
+      if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+        saveConversationToFirestore(authUid, { id: chatId, title: newTitle });
       }
     } catch (err) {
       console.error("Rename chat error:", err);
@@ -679,16 +740,17 @@ export default function App() {
           const remaining = chats.filter((c) => c.id !== chatId);
           if (remaining.length > 0) {
             setActiveChatId(remaining[0].id);
-            fetchMessages(remaining[0].id);
+            fetchMessages(remaining[0].id, firebaseUser?.uid);
           } else {
             setActiveChatId(null);
             setMessages([]);
           }
         }
       }
-      // Delete from Firestore cloud database
-      if (currentUserId) {
-        deleteConversationFromFirestore(currentUserId, chatId);
+      // Delete from Firestore cloud database only if authenticated
+      const authUid = firebaseUser?.uid;
+      if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+        deleteConversationFromFirestore(authUid, chatId);
       }
     } catch (err) {
       console.error("Delete chat error:", err);
@@ -725,8 +787,9 @@ export default function App() {
         const data = await res.json();
         const newMsg: Message = { ...data, chatId: activeChatId };
         setMessages((prev) => [...prev, newMsg]);
-        if (currentUserId) {
-          saveMessageToFirestore(currentUserId, activeChatId, newMsg);
+        const authUid = firebaseUser?.uid;
+        if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+          saveMessageToFirestore(authUid, activeChatId, newMsg);
         }
         fetchChats();
       } catch (err) {
@@ -756,8 +819,9 @@ export default function App() {
       role: "user",
     };
     setMessages((prev) => [...prev, tempUserMsg]);
-    if (currentUserId) {
-      saveMessageToFirestore(currentUserId, activeChatId, tempUserMsg);
+    const authUid = firebaseUser?.uid;
+    if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+      saveMessageToFirestore(authUid, activeChatId, tempUserMsg);
     }
 
     const abortController = new AbortController();
@@ -825,9 +889,9 @@ export default function App() {
                 setMessages((prev) => [...prev, finalAssistantMsg]);
                 setStreamingMessageText("");
 
-                // Persist assistant message in Firestore cloud database
-                if (currentUserId) {
-                  saveMessageToFirestore(currentUserId, activeChatId, finalAssistantMsg);
+                // Persist assistant message in Firestore cloud database only if authenticated
+                if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+                  saveMessageToFirestore(authUid, activeChatId, finalAssistantMsg);
                 }
 
                 // Update conversation title if updated
@@ -839,8 +903,8 @@ export default function App() {
                         : c
                     )
                   );
-                  if (currentUserId) {
-                    saveConversationToFirestore(currentUserId, { id: activeChatId, title: parsed.conversationTitle });
+                  if (authUid && auth.currentUser && auth.currentUser.uid === authUid) {
+                    saveConversationToFirestore(authUid, { id: activeChatId, title: parsed.conversationTitle });
                   }
                 }
                 fetchChats();

@@ -8,11 +8,67 @@ import {
   query,
   orderBy,
   onSnapshot,
-  serverTimestamp,
   type Unsubscribe,
 } from "firebase/firestore";
-import { firestore } from "./firebase";
-import { Message, Chat, User } from "../types";
+import { firestore, auth } from "./firebase";
+import { Message, Chat } from "../types";
+
+export enum OperationType {
+  CREATE = "create",
+  UPDATE = "update",
+  DELETE = "delete",
+  LIST = "list",
+  GET = "get",
+  WRITE = "write",
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+/**
+ * Standardized error handler conforming to FirestoreErrorInfo specification
+ */
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const currentAuthUser = auth.currentUser;
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
+    authInfo: {
+      userId: currentAuthUser?.uid || null,
+      email: currentAuthUser?.email || null,
+      emailVerified: currentAuthUser?.emailVerified || false,
+      isAnonymous: currentAuthUser?.isAnonymous || false,
+      tenantId: currentAuthUser?.tenantId || null,
+      providerInfo:
+        currentAuthUser?.providerData?.map((p) => ({
+          providerId: p.providerId,
+          email: p.email,
+        })) || [],
+    },
+  };
+
+  console.error("Firestore Error:", JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
 
 export interface FirestoreUserProfile {
   id: string;
@@ -51,13 +107,24 @@ export interface FirestoreMessage {
 }
 
 /**
+ * Validates that Firebase Auth has an active authenticated user whose UID matches the target userId.
+ */
+function isAuthorizedForUser(userId: string): boolean {
+  return Boolean(userId && auth.currentUser && auth.currentUser.uid === userId);
+}
+
+/**
  * Persist or update user profile in Firestore
  */
 export async function syncUserProfileToFirestore(
   userId: string,
   profile: Partial<FirestoreUserProfile> & { name: string; email: string }
 ): Promise<void> {
-  if (!userId) return;
+  if (!isAuthorizedForUser(userId)) {
+    return;
+  }
+
+  const path = `users/${userId}`;
   try {
     const userRef = doc(firestore, "users", userId);
     await setDoc(
@@ -75,7 +142,7 @@ export async function syncUserProfileToFirestore(
       { merge: true }
     );
   } catch (err) {
-    console.warn("Firestore syncUserProfile error (offline fallback in use):", err);
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
@@ -83,7 +150,11 @@ export async function syncUserProfileToFirestore(
  * Fetch user profile from Firestore
  */
 export async function getUserProfileFromFirestore(userId: string): Promise<FirestoreUserProfile | null> {
-  if (!userId) return null;
+  if (!isAuthorizedForUser(userId)) {
+    return null;
+  }
+
+  const path = `users/${userId}`;
   try {
     const userRef = doc(firestore, "users", userId);
     const snap = await getDoc(userRef);
@@ -91,7 +162,7 @@ export async function getUserProfileFromFirestore(userId: string): Promise<Fires
       return snap.data() as FirestoreUserProfile;
     }
   } catch (err) {
-    console.warn("Firestore getUserProfile error:", err);
+    handleFirestoreError(err, OperationType.GET, path);
   }
   return null;
 }
@@ -111,7 +182,11 @@ export async function saveConversationToFirestore(
     createdAt?: string;
   }
 ): Promise<void> {
-  if (!userId || !chat.id) return;
+  if (!isAuthorizedForUser(userId) || !chat.id) {
+    return;
+  }
+
+  const path = `users/${userId}/conversations/${chat.id}`;
   try {
     const convRef = doc(firestore, "users", userId, "conversations", chat.id);
     await setDoc(
@@ -129,7 +204,7 @@ export async function saveConversationToFirestore(
       { merge: true }
     );
   } catch (err) {
-    console.warn("Firestore saveConversation error:", err);
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
@@ -137,20 +212,28 @@ export async function saveConversationToFirestore(
  * Delete a conversation from Firestore
  */
 export async function deleteConversationFromFirestore(userId: string, convId: string): Promise<void> {
-  if (!userId || !convId) return;
+  if (!isAuthorizedForUser(userId) || !convId) {
+    return;
+  }
+
+  const path = `users/${userId}/conversations/${convId}`;
   try {
     const convRef = doc(firestore, "users", userId, "conversations", convId);
     await deleteDoc(convRef);
   } catch (err) {
-    console.warn("Firestore deleteConversation error:", err);
+    handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
 
 /**
- * Load all conversations for a user from Firestore
+ * Load all conversations for an authenticated user from Firestore
  */
 export async function loadConversationsFromFirestore(userId: string): Promise<Chat[]> {
-  if (!userId) return [];
+  if (!isAuthorizedForUser(userId)) {
+    return [];
+  }
+
+  const path = `users/${userId}/conversations`;
   try {
     const convCol = collection(firestore, "users", userId, "conversations");
     const q = query(convCol, orderBy("updatedAt", "desc"));
@@ -173,8 +256,7 @@ export async function loadConversationsFromFirestore(userId: string): Promise<Ch
       } as Chat;
     });
   } catch (err) {
-    console.warn("Firestore loadConversations error:", err);
-    return [];
+    handleFirestoreError(err, OperationType.LIST, path);
   }
 }
 
@@ -186,7 +268,11 @@ export async function saveMessageToFirestore(
   convId: string,
   msg: Message
 ): Promise<void> {
-  if (!userId || !convId || !msg.id) return;
+  if (!isAuthorizedForUser(userId) || !convId || !msg.id) {
+    return;
+  }
+
+  const path = `users/${userId}/conversations/${convId}/messages/${msg.id}`;
   try {
     const msgRef = doc(firestore, "users", userId, "conversations", convId, "messages", msg.id);
     await setDoc(
@@ -207,7 +293,7 @@ export async function saveMessageToFirestore(
       { merge: true }
     );
 
-    // Also update parent conversation's updatedAt timestamp
+    // Also update parent conversation's updatedAt timestamp and lastMessage
     const convRef = doc(firestore, "users", userId, "conversations", convId);
     await setDoc(
       convRef,
@@ -222,7 +308,7 @@ export async function saveMessageToFirestore(
       { merge: true }
     );
   } catch (err) {
-    console.warn("Firestore saveMessage error:", err);
+    handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
 
@@ -230,7 +316,11 @@ export async function saveMessageToFirestore(
  * Load all messages for a conversation from Firestore
  */
 export async function loadMessagesFromFirestore(userId: string, convId: string): Promise<Message[]> {
-  if (!userId || !convId) return [];
+  if (!isAuthorizedForUser(userId) || !convId) {
+    return [];
+  }
+
+  const path = `users/${userId}/conversations/${convId}/messages`;
   try {
     const msgCol = collection(firestore, "users", userId, "conversations", convId, "messages");
     const q = query(msgCol, orderBy("createdAt", "asc"));
@@ -256,8 +346,7 @@ export async function loadMessagesFromFirestore(userId: string, convId: string):
       } as Message;
     });
   } catch (err) {
-    console.warn("Firestore loadMessages error:", err);
-    return [];
+    handleFirestoreError(err, OperationType.LIST, path);
   }
 }
 
@@ -269,7 +358,11 @@ export function subscribeToFirestoreMessages(
   convId: string,
   callback: (messages: Message[]) => void
 ): Unsubscribe | null {
-  if (!userId || !convId) return null;
+  if (!isAuthorizedForUser(userId) || !convId) {
+    return null;
+  }
+
+  const path = `users/${userId}/conversations/${convId}/messages`;
   try {
     const msgCol = collection(firestore, "users", userId, "conversations", convId, "messages");
     const q = query(msgCol, orderBy("createdAt", "asc"));
@@ -299,11 +392,10 @@ export function subscribeToFirestoreMessages(
         callback(msgs);
       },
       (err) => {
-        console.warn("Firestore messages realtime error:", err);
+        handleFirestoreError(err, OperationType.LIST, path);
       }
     );
   } catch (e) {
-    console.warn("Failed to subscribe to firestore messages:", e);
-    return null;
+    handleFirestoreError(e, OperationType.LIST, path);
   }
 }
