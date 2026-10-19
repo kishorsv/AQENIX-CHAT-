@@ -1,6 +1,6 @@
 {
   "name": "AYQENIX Chat AI",
-  "description": "WhatsApp Web messaging application featuring real-time chats, status stories with reaction tray and privacy settings, voice and video calling, audio messages, media attachments, and AI assistant.",
+  "description": "AYQENIX Chat AI — Internet-Based Global Communication System. Intelligent multi-turn conversational AI, Veo 3 video generation, persistent Firebase Firestore storage, user accounts, and real-time collaboration.",
   "requestFramePermissions": ["camera", "microphone", "geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

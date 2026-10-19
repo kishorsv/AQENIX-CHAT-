@@ -1,0 +1,85 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile and personalization settings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique user identifier from Auth" },
+        "name": { "type": "string", "description": "Display name of the user" },
+        "email": { "type": "string", "format": "email", "description": "User email address" },
+        "avatarUrl": { "type": "string", "description": "Optional URL of user profile avatar" },
+        "bio": { "type": "string", "description": "User biography or status" },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "User permissions role" },
+        "createdAt": { "type": "string", "description": "ISO timestamp of account creation" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp of last update" }
+      },
+      "required": ["id", "name", "email"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Chat thread between user and AYQENIX AI or participants",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique conversation identifier" },
+        "ownerId": { "type": "string", "description": "UID of the owner" },
+        "title": { "type": "string", "description": "Title or topic of the conversation" },
+        "type": { "type": "string", "enum": ["ai_chat", "one-to-one", "group"], "description": "Conversation category" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "description": "Last updated timestamp" },
+        "pinned": { "type": "boolean", "description": "Whether the chat is pinned" },
+        "archived": { "type": "boolean", "description": "Whether the chat is archived" }
+      },
+      "required": ["id", "ownerId", "title", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Single message inside a conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique message ID" },
+        "conversationId": { "type": "string", "description": "Conversation ID" },
+        "senderId": { "type": "string", "description": "UID of sender or assistant" },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"], "description": "Role in conversation" },
+        "text": { "type": "string", "description": "Content of the message" },
+        "type": { "type": "string", "enum": ["text", "image", "audio", "video", "document", "location"], "description": "Message media type" },
+        "mediaUrl": { "type": "string", "description": "Optional media attachment URL" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" },
+        "starred": { "type": "boolean", "description": "Starred status" }
+      },
+      "required": ["id", "conversationId", "senderId", "text", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Focused project workspace with custom instructions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique project identifier" },
+        "ownerId": { "type": "string", "description": "Owner UID" },
+        "name": { "type": "string", "description": "Project workspace name" },
+        "description": { "type": "string", "description": "Project scope description" },
+        "systemInstructions": { "type": "string", "description": "Custom AI instructions for this project" },
+        "createdAt": { "type": "string", "description": "Creation timestamp" }
+      },
+      "required": ["id", "ownerId", "name", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile records"
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": "Conversation",
+      "description": "User chat conversations"
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages belonging to a user conversation"
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": "Project",
+      "description": "User workspace projects"
+    }
+  }
+}
