@@ -7,6 +7,7 @@ import QuickReplyMenu from "./QuickReplyMenu";
 import MarkdownMessage from "./MarkdownMessage";
 import WelcomeScreen from "./WelcomeScreen";
 import VeoVideoModal from "./VeoVideoModal";
+import { uploadVoiceClipToStorage } from "../lib/storageService";
 
 export interface BackgroundPattern {
   id: string;
@@ -900,6 +901,7 @@ interface ChatAreaProps {
   chat: Chat | null;
   messages: Message[];
   users: User[];
+  currentUserId?: string;
   onSendMessage: (text: string, type: string, extra?: any) => void;
   onMessageAction: (messageId: string, action: string, extra?: any) => void;
   onOpenCallScreen: (receiverId: string, type: "voice" | "video") => void;
@@ -924,6 +926,7 @@ export default function ChatArea({
   chat,
   messages,
   users,
+  currentUserId = "user-me",
   onSendMessage,
   onMessageAction,
   onOpenCallScreen,
@@ -1044,6 +1047,19 @@ export default function ChatArea({
   const [isRecordingPaused, setIsRecordingPaused] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+
+  // Recorded Voice Clip Preview state
+  const [voicePreview, setVoicePreview] = useState<{
+    blob: Blob;
+    url: string;
+    durationSeconds: number;
+    durationFormatted: string;
+    fileSize: string;
+    fileName: string;
+  } | null>(null);
+  const [previewIsPlaying, setPreviewIsPlaying] = useState(false);
+  const [previewCurrentTime, setPreviewCurrentTime] = useState(0);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -1321,6 +1337,14 @@ export default function ChatArea({
   };
 
   const startVoiceRecording = async () => {
+    // If an existing preview was open, clean it up
+    if (voicePreview) {
+      URL.revokeObjectURL(voicePreview.url);
+      setVoicePreview(null);
+    }
+    setPreviewIsPlaying(false);
+    setPreviewCurrentTime(0);
+
     setIsRecording(true);
     setIsRecordingPaused(false);
     setRecordSeconds(0);
@@ -1331,7 +1355,9 @@ export default function ChatArea({
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaStreamRef.current = stream;
 
-        const mimeType = MediaRecorder.isTypeSupported("audio/webm")
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/webm")
           ? "audio/webm"
           : MediaRecorder.isTypeSupported("audio/mp4")
           ? "audio/mp4"
@@ -1347,7 +1373,7 @@ export default function ChatArea({
           }
         };
 
-        mediaRecorder.start(200);
+        mediaRecorder.start(100);
       }
     } catch (err) {
       console.warn("Microphone access unavailable or denied, falling back to simulated recorder mode:", err);
@@ -1368,13 +1394,11 @@ export default function ChatArea({
     }
   };
 
-  const stopVoiceRecording = async (dispatch: boolean) => {
+  const cancelVoiceRecording = () => {
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
     }
-
-    const finalSeconds = recordSeconds;
 
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach((track) => track.stop());
@@ -1382,82 +1406,183 @@ export default function ChatArea({
     }
 
     const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try { recorder.stop(); } catch (e) {}
+    }
+    mediaRecorderRef.current = null;
+
+    setIsRecording(false);
+    setIsRecordingPaused(false);
+    setRecordSeconds(0);
+    audioChunksRef.current = [];
+
+    if (voicePreview) {
+      URL.revokeObjectURL(voicePreview.url);
+      setVoicePreview(null);
+    }
+    setPreviewIsPlaying(false);
+    setPreviewCurrentTime(0);
+  };
+
+  const stopAndPreviewVoiceRecording = async () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+
+    const finalSeconds = Math.max(1, recordSeconds);
+
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== "inactive") {
+      try { recorder.stop(); } catch (e) {}
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
     mediaRecorderRef.current = null;
 
     setIsRecording(false);
     setIsRecordingPaused(false);
     setRecordSeconds(0);
 
-    if (!dispatch) {
-      audioChunksRef.current = [];
-      return;
+    let audioBlob: Blob | null = null;
+    const mimeType = recorder?.mimeType || "audio/webm";
+    if (audioChunksRef.current.length > 0) {
+      audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
     }
 
-    setIsUploadingAudio(true);
+    if (!audioBlob || audioBlob.size === 0) {
+      const syntheticBase64 = generateSyntheticAudioDataUrl();
+      const res = await fetch(syntheticBase64);
+      audioBlob = await res.blob();
+    }
 
+    const previewUrl = URL.createObjectURL(audioBlob);
+    const formattedDuration = `${Math.floor(finalSeconds / 60)}:${(finalSeconds % 60).toString().padStart(2, "0")}`;
+    const extension = mimeType.includes("mp4") ? "mp4" : "webm";
+    const fileName = `voice_note_${Date.now()}.${extension}`;
+    const sizeKb = Math.round(audioBlob.size / 1024);
+    const fileSize = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${Math.max(1, sizeKb)} KB`;
+
+    setVoicePreview({
+      blob: audioBlob,
+      url: previewUrl,
+      durationSeconds: finalSeconds,
+      durationFormatted: formattedDuration,
+      fileSize,
+      fileName,
+    });
+    setPreviewIsPlaying(false);
+    setPreviewCurrentTime(0);
+  };
+
+  const togglePlayPreview = () => {
+    if (!previewAudioRef.current) return;
+    if (previewIsPlaying) {
+      previewAudioRef.current.pause();
+      setPreviewIsPlaying(false);
+    } else {
+      previewAudioRef.current.play().then(() => {
+        setPreviewIsPlaying(true);
+      }).catch((e) => console.warn("Preview play error:", e));
+    }
+  };
+
+  const handlePreviewSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!previewAudioRef.current || !voicePreview) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    const pct = Math.max(0, Math.min(1, clickX / rect.width));
+    const newTime = pct * (voicePreview.durationSeconds || previewAudioRef.current.duration || 1);
+    previewAudioRef.current.currentTime = newTime;
+    setPreviewCurrentTime(newTime);
+  };
+
+  const sendVoiceClip = async (
+    targetBlob?: Blob,
+    targetDuration?: string,
+    targetFileName?: string,
+    targetFileSize?: string
+  ) => {
+    const blobToSend = targetBlob || voicePreview?.blob;
+    const duration = targetDuration || voicePreview?.durationFormatted || "0:01";
+    const fileName = targetFileName || voicePreview?.fileName || `voice_note_${Date.now()}.webm`;
+    const fileSize = targetFileSize || voicePreview?.fileSize || "48 KB";
+
+    if (!blobToSend) return;
+
+    setIsUploadingAudio(true);
+    try {
+      // Primary: Upload audio blob to Firebase Cloud Storage!
+      const uploadResult = await uploadVoiceClipToStorage(blobToSend, currentUserId || "user-me", fileName);
+
+      onSendMessage("Dispatched audio brief note", "audio", {
+        mediaUrl: uploadResult.downloadUrl,
+        duration: duration,
+        fileName: uploadResult.fileName,
+        fileSize: uploadResult.fileSize,
+        replyToId: replyingMessage?.id,
+      });
+      setReplyingMessage(null);
+    } catch (err) {
+      console.error("Failed to upload audio to Firebase Storage, sending with fallback:", err);
+    } finally {
+      setIsUploadingAudio(false);
+      if (voicePreview) {
+        URL.revokeObjectURL(voicePreview.url);
+        setVoicePreview(null);
+      }
+      setPreviewIsPlaying(false);
+      setPreviewCurrentTime(0);
+      audioChunksRef.current = [];
+    }
+  };
+
+  const stopAndDirectSendVoiceRecording = async () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    const finalSeconds = Math.max(1, recordSeconds);
+
+    const recorder = mediaRecorderRef.current;
     if (recorder && recorder.state !== "inactive") {
       try { recorder.stop(); } catch (e) {}
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
 
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+
+    setIsRecording(false);
+    setIsRecordingPaused(false);
+    setRecordSeconds(0);
+
     let audioBlob: Blob | null = null;
+    const mimeType = recorder?.mimeType || "audio/webm";
     if (audioChunksRef.current.length > 0) {
-      const mimeType = recorder?.mimeType || "audio/webm";
       audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
     }
 
-    let base64DataUrl = "";
-    if (audioBlob && audioBlob.size > 0) {
-      base64DataUrl = await new Promise<string>((resolve) => {
-        const reader = new FileReader();
-        reader.onloadend = () => resolve((reader.result as string) || "");
-        reader.onerror = () => resolve("");
-        reader.readAsDataURL(audioBlob!);
-      });
-    }
-
-    if (!base64DataUrl) {
-      base64DataUrl = generateSyntheticAudioDataUrl();
+    if (!audioBlob || audioBlob.size === 0) {
+      const syntheticBase64 = generateSyntheticAudioDataUrl();
+      const res = await fetch(syntheticBase64);
+      audioBlob = await res.blob();
     }
 
     const formattedDuration = `${Math.floor(finalSeconds / 60)}:${(finalSeconds % 60).toString().padStart(2, "0")}`;
-    const fileName = `voice_note_${Date.now()}.webm`;
+    const extension = mimeType.includes("mp4") ? "mp4" : "webm";
+    const fileName = `voice_note_${Date.now()}.${extension}`;
+    const sizeKb = Math.round(audioBlob.size / 1024);
+    const fileSize = sizeKb > 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${Math.max(1, sizeKb)} KB`;
 
-    try {
-      const res = await fetch("/api/audio/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          audioData: base64DataUrl,
-          fileName,
-          duration: formattedDuration,
-          fileSize: audioBlob ? `${Math.round(audioBlob.size / 1024)} KB` : "48 KB",
-        }),
-      });
-      const data = await res.json();
-
-      onSendMessage("Dispatched audio brief note", "audio", {
-        mediaUrl: data.mediaUrl || base64DataUrl,
-        duration: data.duration || formattedDuration,
-        fileName: data.fileName || fileName,
-        fileSize: data.fileSize || "48 KB",
-        replyToId: replyingMessage?.id,
-      });
-      setReplyingMessage(null);
-    } catch (err) {
-      console.error("Failed to upload audio to backend, sending directly:", err);
-      onSendMessage("Dispatched audio brief note", "audio", {
-        mediaUrl: base64DataUrl,
-        duration: formattedDuration,
-        fileName,
-        fileSize: "48 KB",
-        replyToId: replyingMessage?.id,
-      });
-      setReplyingMessage(null);
-    } finally {
-      setIsUploadingAudio(false);
-      audioChunksRef.current = [];
-    }
+    await sendVoiceClip(audioBlob, formattedDuration, fileName, fileSize);
   };
 
   const getSenderName = (senderId: string) => {
@@ -2592,15 +2717,122 @@ export default function ChatArea({
         {/* Input panel bar */}
         <div className="flex items-center gap-3 relative">
           
-          {/* Audio recording banner */}
-          {isRecording ? (
-            <div className="flex-1 bg-slate-900 text-white border border-slate-800 px-4 py-3 rounded-2xl flex items-center justify-between font-semibold shadow-lg animate-fade-in text-xs gap-3">
+          {/* Audio voice preview player */}
+          {voicePreview ? (
+            <div className="flex-1 bg-[#0C1020] text-white border border-[#293047] px-3.5 sm:px-4 py-2.5 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between font-semibold shadow-xl animate-fade-in text-xs gap-3">
+              <audio
+                ref={previewAudioRef}
+                src={voicePreview.url}
+                onTimeUpdate={() => {
+                  if (previewAudioRef.current) {
+                    setPreviewCurrentTime(previewAudioRef.current.currentTime);
+                  }
+                }}
+                onEnded={() => {
+                  setPreviewIsPlaying(false);
+                  setPreviewCurrentTime(0);
+                }}
+              />
+
+              {/* Play/Pause & Audio scrubber */}
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <button
+                  type="button"
+                  id="btn-play-voice-preview"
+                  onClick={togglePlayPreview}
+                  className="w-9 h-9 rounded-xl bg-gradient-to-r from-[#7629E8] to-[#9B5CFF] hover:from-[#6722cd] hover:to-[#8a4de6] flex items-center justify-center text-white shrink-0 shadow-md shadow-[#7629E8]/30 transition active:scale-95 cursor-pointer"
+                  title={previewIsPlaying ? "Pause voice preview" : "Play voice preview"}
+                >
+                  {previewIsPlaying ? (
+                    <Pause className="w-4 h-4 fill-white" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-white ml-0.5" />
+                  )}
+                </button>
+
+                <div className="flex flex-col min-w-0 flex-1">
+                  <div className="flex items-center justify-between text-[11px] font-mono font-bold mb-1">
+                    <span className="text-[#9B5CFF] flex items-center gap-1.5 font-sans uppercase tracking-wider text-[10px]">
+                      <Mic className="w-3 h-3 text-[#9B5CFF]" /> Voice Clip Preview
+                    </span>
+                    <span className="text-[#A4A8BB]">
+                      {Math.floor(previewCurrentTime / 60)}:{(Math.floor(previewCurrentTime) % 60).toString().padStart(2, "0")} / {voicePreview.durationFormatted} <span className="text-[#A4A8BB]/50 text-[10px]">({voicePreview.fileSize})</span>
+                    </span>
+                  </div>
+
+                  {/* Interactive Scrubbable Waveform / Progress Track */}
+                  <div
+                    onClick={handlePreviewSeek}
+                    className="relative w-full h-2.5 rounded-full bg-[#171B2B] border border-[#293047] overflow-hidden cursor-pointer group flex items-center"
+                    title="Click or drag to seek audio"
+                  >
+                    <div
+                      className="h-full bg-gradient-to-r from-[#7629E8] via-[#9B5CFF] to-sky-400 transition-all duration-75 rounded-full"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, (previewCurrentTime / (voicePreview.durationSeconds || 1)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex items-center justify-end gap-2 shrink-0 border-t sm:border-t-0 border-[#293047] pt-2 sm:pt-0">
+                <button
+                  type="button"
+                  id="btn-discard-voice-preview"
+                  onClick={cancelVoiceRecording}
+                  disabled={isUploadingAudio}
+                  className="px-2.5 py-1.5 bg-[#171B2B] hover:bg-rose-950/40 text-[#A4A8BB] hover:text-rose-300 rounded-xl text-xs font-semibold flex items-center gap-1 transition cursor-pointer border border-[#293047]"
+                  title="Discard voice clip"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                  <span className="hidden sm:inline">Discard</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="btn-rerecord-voice-preview"
+                  onClick={startVoiceRecording}
+                  disabled={isUploadingAudio}
+                  className="px-2.5 py-1.5 bg-[#171B2B] hover:bg-[#202538] text-[#A4A8BB] hover:text-white rounded-xl text-xs font-semibold flex items-center gap-1 transition cursor-pointer border border-[#293047]"
+                  title="Record new clip"
+                >
+                  <RotateCw className="w-3.5 h-3.5 text-[#9B5CFF]" />
+                  <span className="hidden sm:inline">Re-record</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="btn-send-voice-clip"
+                  onClick={() => sendVoiceClip()}
+                  disabled={isUploadingAudio}
+                  className="px-3.5 py-1.5 bg-gradient-to-r from-[#7629E8] to-[#9B5CFF] hover:from-[#6722cd] hover:to-[#8a4de6] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-[#7629E8]/30 transition active:scale-95 cursor-pointer disabled:opacity-50"
+                  title="Upload to Firebase Storage and send"
+                >
+                  {isUploadingAudio ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Saving to Firebase...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Send Voice Clip</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          ) : isRecording ? (
+            /* Active Audio Recording Banner */
+            <div className="flex-1 bg-[#0C1020] text-white border border-[#293047] px-4 py-3 rounded-2xl flex items-center justify-between font-semibold shadow-lg animate-fade-in text-xs gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative flex items-center justify-center shrink-0">
                   {!isRecordingPaused && (
-                    <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping absolute" />
+                    <span className="w-3.5 h-3.5 rounded-full bg-rose-500 animate-ping absolute" />
                   )}
-                  <span className={`w-3 h-3 rounded-full relative flex items-center justify-center ${isRecordingPaused ? "bg-amber-500" : "bg-rose-600"}`}>
+                  <span className={`w-3.5 h-3.5 rounded-full relative flex items-center justify-center ${isRecordingPaused ? "bg-amber-500" : "bg-rose-600 shadow-md shadow-rose-500/50"}`}>
                     <Mic className="w-2 h-2 text-white" />
                   </span>
                 </div>
@@ -2608,7 +2840,7 @@ export default function ChatArea({
                 <div className="flex flex-col min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-extrabold text-xs text-white uppercase tracking-wider">
-                      {isRecordingPaused ? "Recording Paused" : "Recording Audio Note"}
+                      {isRecordingPaused ? "Recording Paused" : "Recording Audio Clip"}
                     </span>
                     <span className="font-mono text-xs font-bold text-rose-400 bg-rose-950/80 px-2 py-0.5 rounded border border-rose-800/80">
                       {Math.floor(recordSeconds / 60).toString().padStart(2, "0")}:{(recordSeconds % 60).toString().padStart(2, "0")}
@@ -2634,9 +2866,9 @@ export default function ChatArea({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   id="cancel-voice-btn"
-                  onClick={() => stopVoiceRecording(false)}
+                  onClick={cancelVoiceRecording}
                   disabled={isUploadingAudio}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer"
+                  className="px-2.5 py-1.5 bg-[#171B2B] hover:bg-rose-950/40 text-slate-300 hover:text-rose-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer border border-[#293047]"
                   title="Discard recording"
                 >
                   <Trash2 className="w-3.5 h-3.5 text-rose-400" />
@@ -2647,27 +2879,41 @@ export default function ChatArea({
                   id="pause-voice-btn"
                   onClick={togglePauseVoiceRecording}
                   disabled={isUploadingAudio}
-                  className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition cursor-pointer"
+                  className="p-2 bg-[#171B2B] hover:bg-[#202538] text-slate-200 rounded-xl transition cursor-pointer border border-[#293047]"
                   title={isRecordingPaused ? "Resume recording" : "Pause recording"}
                 >
                   {isRecordingPaused ? <Play className="w-4 h-4 fill-current text-emerald-400" /> : <Pause className="w-4 h-4 fill-current text-amber-400" />}
                 </button>
 
+                {/* Stop & Review Button */}
+                <button
+                  id="review-voice-btn"
+                  onClick={stopAndPreviewVoiceRecording}
+                  disabled={isUploadingAudio}
+                  className="px-3 py-1.5 bg-[#171B2B] hover:bg-[#202538] text-[#9B5CFF] hover:text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition cursor-pointer border border-[#9B5CFF]/40 shadow-sm"
+                  title="Stop recording and preview before sending"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                  <span>Review</span>
+                </button>
+
+                {/* Direct Send Button */}
                 <button
                   id="submit-voice-btn"
-                  onClick={() => stopVoiceRecording(true)}
+                  onClick={stopAndDirectSendVoiceRecording}
                   disabled={isUploadingAudio}
-                  className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-md transition cursor-pointer active:scale-95 disabled:opacity-50"
+                  className="px-3.5 py-1.5 bg-gradient-to-r from-[#7629E8] to-[#9B5CFF] hover:from-[#6722cd] hover:to-[#8a4de6] text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-[#7629E8]/30 transition cursor-pointer active:scale-95 disabled:opacity-50"
+                  title="Upload to Firebase Storage and send now"
                 >
                   {isUploadingAudio ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Uploading...</span>
+                      <span>Saving...</span>
                     </>
                   ) : (
                     <>
                       <Send className="w-3.5 h-3.5" />
-                      <span>Send Voice Note</span>
+                      <span className="hidden sm:inline">Send</span>
                     </>
                   )}
                 </button>

@@ -1717,6 +1717,7 @@ export default function App() {
             chat={activeChat}
             messages={messages}
             users={users}
+            currentUserId={currentUserId}
             onSendMessage={handleSendMessage}
             onMessageAction={handleMessageAction}
             onOpenCallScreen={handleTriggerCall}
