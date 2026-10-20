@@ -6,7 +6,7 @@
 
 The platform is designed around the idea of bringing **AI conversation, information assistance, productivity tools, user interaction, and intelligent digital services** into one unified experience.
 
-🌐 **Live Application:** aqenix-chat-lyart.vercel.app
+🔗 Live Demo: https://aqenix-chat-lyart.vercel.app/
 
 ---
 
